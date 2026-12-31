@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { CheckCheck, RefreshCw } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CheckCheck } from 'lucide-react';
 import { MOCK_TODAY_EVENTS, TODAY_DATA_SOURCES } from '../../data/mockToday';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
-import type { TodayCategoryTab, TodaySourceType, TodayWindow } from '../../types/investment';
+import type { TodayCategoryTab, TodaySourceType } from '../../types/investment';
 import {
   countTodayByCategoryTab,
   extractAvailableSectors,
@@ -23,22 +23,12 @@ const CATEGORY_TABS: { id: TodayCategoryTab; label: string }[] = [
   { id: 'opinion', label: '投资观点' },
 ];
 
-const COMPACT_WINDOWS: { key: TodayWindow; label: string }[] = [
-  { key: '4h', label: '4H' },
-  { key: '12h', label: '12H' },
-  { key: '24h', label: '24H' },
-  { key: '48h', label: '48H' },
-  { key: '7d', label: '7D' },
-];
-
 export function TodayPage() {
   const viewMode = useAppStore((s) => s.viewMode); // 'pulse' = ▦ 热力图, 'data' = ☰ 表格
   const market = useAppStore((s) => s.market);
   const setMarket = useAppStore((s) => s.setMarket);
   const categoryTab = useAppStore((s) => s.todayCategoryTab);
   const setCategoryTab = useAppStore((s) => s.setTodayCategoryTab);
-  const todayWindow = useAppStore((s) => s.todayWindow);
-  const setTodayWindow = useAppStore((s) => s.setTodayWindow);
   const todayOnlyUnread = useAppStore((s) => s.todayOnlyUnread);
   const setTodayOnlyUnread = useAppStore((s) => s.setTodayOnlyUnread);
   const todayOnlyMajor = useAppStore((s) => s.todayOnlyMajor);
@@ -53,13 +43,10 @@ export function TodayPage() {
   const lastVisitIso = useAppStore((s) => s.lastVisitIso);
   const readEventIds = useAppStore((s) => s.readEventIds);
   const markEventsRead = useAppStore((s) => s.markEventsRead);
-  const lastRefresh = useAppStore((s) => s.todayLastRefreshLabel);
-  const setLastRefresh = useAppStore((s) => s.setTodayLastRefreshLabel);
   const watchlist = useAppStore((s) => s.watchlist);
   const openPulseDrawer = useAppStore((s) => s.openPulseDrawer);
 
   const [showSources, setShowSources] = useState(false);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const allStocks = useMemo(() => dataService.getStocks('ALL'), []);
   const stockMap = useMemo(() => {
@@ -82,7 +69,7 @@ export function TodayPage() {
   const baseWindowEvents = useMemo(
     () =>
       filterTodayEvents(MOCK_TODAY_EVENTS, {
-        window: todayWindow,
+        window: '24h',
         lastVisitIso,
         readIds: readEventIds,
         onlyNew: false,
@@ -95,7 +82,7 @@ export function TodayPage() {
         sourceFilter: 'ALL',
         empty13F: todayEmpty13FDemo,
       }),
-    [todayWindow, lastVisitIso, readEventIds, todayOnlyUnread, todayOnlyMajor, effectiveScope, watchlist, holdingSymbols, todayEmpty13FDemo],
+    [lastVisitIso, readEventIds, todayOnlyUnread, todayOnlyMajor, effectiveScope, watchlist, holdingSymbols, todayEmpty13FDemo],
   );
 
   // Further apply global market when scope is holding/watchlist
@@ -128,29 +115,6 @@ export function TodayPage() {
     }
     return list;
   }, [marketScopedEvents, categoryTab, typeFilter, sectorFilter, stockMap]);
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    const now = new Date();
-    const label = `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}:${String(now.getUTCSeconds()).padStart(2, '0')}`;
-    setTimeout(() => {
-      setLastRefresh(label);
-      setIsRefreshing(false);
-    }, 240);
-  };
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      const now = new Date();
-      setLastRefresh(
-        `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}:${String(now.getUTCSeconds()).padStart(2, '0')}`,
-      );
-    }, 60000);
-    return () => window.clearInterval(id);
-  }, [setLastRefresh]);
-
-  const lastVisitMs = Date.parse(lastVisitIso) || 0;
-  const newCount = marketScopedEvents.filter((e) => Date.parse(e.effectiveTimeIso) > lastVisitMs).length;
 
   const isHeatmap = viewMode === 'pulse';
 
@@ -193,46 +157,9 @@ export function TodayPage() {
         </span>
       </div>
 
-      {/* Row 3 (Ultra-Compact Single Filter Bar): Window + Market/Scope + Sector + Type + Flags + Status */}
+      {/* Row 3 (Ultra-Compact Single Filter Bar): Market/Scope + Sector + Type + Flags + Status */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-1.5">
-          {/* Time Window */}
-          <div
-            role="group"
-            aria-label="时间范围"
-            className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
-          >
-            {COMPACT_WINDOWS.map((w) => {
-              const active = todayWindow === w.key;
-              return (
-                <button
-                  key={w.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setTodayWindow(w.key)}
-                  className={`px-2 py-0.5 font-mono-num rounded-sm cursor-pointer whitespace-nowrap ${
-                    active
-                      ? 'bg-[var(--accent-subtle)] text-[var(--accent)] font-semibold border border-[var(--accent)]/40'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-                  }`}
-                >
-                  {w.label}
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              aria-pressed={todayWindow === 'since_last'}
-              onClick={() => setTodayWindow(todayWindow === 'since_last' ? '24h' : 'since_last')}
-              className={`px-2 py-0.5 rounded-sm cursor-pointer whitespace-nowrap ${
-                todayWindow === 'since_last'
-                  ? 'bg-[var(--accent-subtle)] text-[var(--accent)] font-semibold border border-[var(--accent)]/40'
-                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
-              }`}
-            >
-              上次查看以来 ({newCount})
-            </button>
-          </div>
 
           {/* Scope: 全市场 / 我的持仓 / 自选股 */}
           <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
@@ -332,16 +259,8 @@ export function TodayPage() {
           </button>
         </div>
 
-        {/* Right: Count + Refresh + Honest Data Status */}
+        {/* Right: Mark Read + Honest Data Status */}
         <div className="flex items-center gap-2 text-[var(--text-secondary)] shrink-0">
-          {todayWindow !== '24h' && (
-            <span className="px-1.5 py-0.5 rounded bg-[var(--sig-warn)]/15 text-[var(--sig-warn)] font-mono-num text-[10px]">
-              非24H窗口: {todayWindow === 'since_last' ? '上次查看以来' : todayWindow.toUpperCase()}
-            </span>
-          )}
-          <span>
-            当前 <strong className="font-mono-num text-[var(--text-primary)]">{sharedFilteredEvents.length}</strong> 条
-          </span>
           <button
             type="button"
             onClick={() => markEventsRead(sharedFilteredEvents.map((e) => e.id))}
@@ -349,14 +268,6 @@ export function TodayPage() {
             className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border-subtle)] hover:border-[var(--border-strong)] cursor-pointer"
           >
             <CheckCheck className="w-3 h-3" />
-          </button>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border-subtle)] hover:border-[var(--border-strong)] cursor-pointer font-mono-num"
-          >
-            <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{lastRefresh}</span>
           </button>
 
           <div className="relative">

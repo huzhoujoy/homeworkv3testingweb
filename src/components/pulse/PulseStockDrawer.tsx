@@ -39,7 +39,6 @@ export function PulseStockDrawer() {
   const toggleWatchlist = useAppStore((s) => s.toggleWatchlist);
   const compareList = useAppStore((s) => s.compareList);
   const toggleCompare = useAppStore((s) => s.toggleCompare);
-  const todayWindow = useAppStore((s) => s.todayWindow);
   const lastVisitIso = useAppStore((s) => s.lastVisitIso);
   const conv = useAppStore((s) => s.colorConvention);
 
@@ -53,7 +52,7 @@ export function PulseStockDrawer() {
       dataService.getStocks('ALL').filter((s) => s.currentWeightPct > 0).map((s) => s.symbol),
     );
     return filterTodayEvents(MOCK_TODAY_EVENTS, {
-      window: todayWindow,
+      window: '24h',
       lastVisitIso,
       readIds: [],
       onlyNew: false,
@@ -64,7 +63,7 @@ export function PulseStockDrawer() {
       watchlist: [],
       holdingSymbols: holdingSet,
     }).filter((e) => e.symbols.includes(symbol));
-  }, [symbol, todayWindow, lastVisitIso]);
+  }, [symbol, lastVisitIso]);
 
   const logicBuckets = useMemo(() => groupEventsByInvestmentLogic(activeEvents), [activeEvents]);
 
@@ -150,7 +149,7 @@ export function PulseStockDrawer() {
                 当前窗口新增事件（按投资逻辑分类 · 共 {activeEvents.length} 条）
               </h3>
               <span className="text-[10.5px] text-[var(--text-muted)] font-mono-num">
-                {todayWindow === '24h' ? '最近24H' : todayWindow.toUpperCase()}
+                最近24H
               </span>
             </div>
 
