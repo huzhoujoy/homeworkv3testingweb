@@ -1,0 +1,6 @@
+{
+  "name": "HomeworkV2",
+  "description": "个人投资观察、研究与组合决策终端 — 覆盖A股与美股的市场环境、经营增长、股东回报、市场定价、预期IRR与Kelly仓位管理。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
