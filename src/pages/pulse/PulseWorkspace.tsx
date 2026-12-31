@@ -37,7 +37,6 @@ export function PulseWorkspace() {
   const pulseReplayIndex = useAppStore((s) => s.pulseReplayIndex);
   const hoveredSymbol = useAppStore((s) => s.pulseHoveredSymbol);
   const setHoveredSymbol = useAppStore((s) => s.setPulseHoveredSymbol);
-  const setViewMode = useAppStore((s) => s.setViewMode);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null);
@@ -96,35 +95,22 @@ export function PulseWorkspace() {
   const isHistorical = safeIdx < snapshots.length - 1;
 
   return (
-    <div className="p-3 lg:p-4 pb-0 lg:pb-0 flex flex-col gap-3 max-w-[1680px] mx-auto min-h-full">
-      {/* Compact Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2.5">
-        <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
-          <h1 className="text-[16px] font-semibold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
+    <div className="px-4 pt-3 pb-0 flex flex-col gap-3 max-w-[1680px] mx-auto min-h-full">
+      {/* Quiet Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+        <div className="flex items-baseline gap-2.5 min-w-0">
+          <h1 className="text-[19px] font-semibold tracking-tight text-[var(--text-primary)] whitespace-nowrap">
             {activeTabMeta.label}
           </h1>
-          <span className="text-[12px] text-[var(--text-secondary)] truncate">
-            {activeTabMeta.question}
-          </span>
           {isHistorical && (
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono-num bg-[var(--sig-warn-subtle)] text-[var(--sig-warn)] border border-[var(--sig-warn)]/40 whitespace-nowrap">
-              历史回放 · {snapshot.label}
+            <span className="text-[11px] font-mono-num text-[var(--sig-warn)] whitespace-nowrap">
+              {snapshot.label}
             </span>
           )}
         </div>
-
-        <div className="flex items-center gap-2.5 shrink-0">
-          <span className="hidden xl:inline text-[11px] text-[var(--text-muted)] whitespace-nowrap">
-            {dataService.lastSyncDate} · 演示数据(Mock)
-          </span>
-          <button
-            type="button"
-            onClick={() => setViewMode('data')}
-            className="hidden sm:inline-flex items-center px-2.5 py-1 text-[11px] rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            切回表格模式
-          </button>
-        </div>
+        <span className="hidden xl:inline text-[11px] font-mono-num text-[var(--text-muted)] whitespace-nowrap">
+          {dataService.lastSyncDate} · Mock
+        </span>
       </div>
 
       {/* Active Pulse View */}

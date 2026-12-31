@@ -58,16 +58,10 @@ export function ExpectationChart({ stock, height = 310, compact = false }: Expec
           ? undefined
           : {
               symbol: 'circle',
-              symbolSize: 7,
-              itemStyle: { color: p.warn, borderColor: p.panel, borderWidth: 1.5 },
-              label: {
-                show: true,
-                position: 'top',
-                formatter: '{b}',
-                color: p.secondary,
-                fontSize: 10,
-                distance: 5,
-              },
+              symbolSize: 5,
+              itemStyle: { color: p.warn, borderColor: p.panel, borderWidth: 1 },
+              label: { show: false },
+              emphasis: { label: { show: true, position: 'top', formatter: '{b}', color: p.text, fontSize: 10 } },
               data: eventPoints,
             },
       },
@@ -149,19 +143,17 @@ export function ExpectationChart({ stock, height = 310, compact = false }: Expec
         type: 'category',
         data: dates,
         boundaryGap: false,
-        axisLine: { lineStyle: { color: p.border } },
-        axisLabel: { color: p.muted, fontSize: 11 },
+        axisLine: { show: false },
+        axisLabel: { color: p.muted, fontSize: 10.5 },
         axisTick: { show: false },
       },
       yAxis: [
         {
           type: 'value',
           scale: true,
-          name: compact ? '' : '基期=100',
-          nameGap: 10,
-          nameTextStyle: { color: p.muted, fontSize: 10, align: 'left', padding: [0, 0, 0, -28] },
-          axisLabel: { color: p.muted, fontSize: 11 },
-          splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
+          axisLine: { show: false },
+          axisLabel: { color: p.muted, fontSize: 10.5 },
+          splitLine: { lineStyle: { color: p.splitLine, type: 'solid' } },
         },
         ...(showPE
           ? [
@@ -214,14 +206,14 @@ export function ExpectationChart({ stock, height = 310, compact = false }: Expec
               <span>Forward PE</span>
             </label>
           </div>
-          <div className="flex items-center gap-1 p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+          <div className="flex items-center gap-2">
             {(['6M', '1Y'] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setRange(r)}
-                className={`px-2 py-0.5 text-[11px] font-mono-num rounded-sm cursor-pointer ${
-                  range === r ? 'bg-[var(--accent-subtle)] text-[var(--accent)] font-medium' : 'text-[var(--text-secondary)]'
+                className={`text-[11px] font-mono-num cursor-pointer ${
+                  range === r ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {r}

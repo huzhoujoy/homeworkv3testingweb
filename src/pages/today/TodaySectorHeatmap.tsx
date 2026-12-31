@@ -1,24 +1,13 @@
 import { useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  BarChart3,
-  Briefcase,
-  FileText,
-  Layers,
-  MessageSquare,
-  Newspaper,
-  PanelRightClose,
-  PanelRightOpen,
-  TrendingUp,
-} from 'lucide-react';
+import { ArrowRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
 import type {
   TodayCategoryTab,
   TodayEvent,
   TodaySidebarFilter,
-  TodaySourceType,
 } from '../../types/investment';
+import { fmtPct, fmtPp, getDirectionColorClass } from '../../utils/calculations';
 import { getPulseColor, squarifyTreemap } from '../../utils/pulse';
 import {
   buildTodaySectorGroups,
@@ -34,27 +23,16 @@ interface TodaySectorHeatmapProps {
   onOpenDetail: (symbol: string) => void;
 }
 
-const SOURCE_ICON: Record<TodaySourceType, typeof Newspaper> = {
-  volume: BarChart3,
-  news: Newspaper,
-  estimate: TrendingUp,
-  '13f': Layers,
-  form4: Briefcase,
-  research: FileText,
-  investor: MessageSquare,
-  filing: FileText,
-};
-
 function getSemanticBg(
   node: TodayAggregatedStockNode,
   conv: 'green_up' | 'red_up',
   isDark: boolean,
 ): string {
   if (node.direction === 'pending') {
-    return isDark ? 'rgba(215, 165, 74, 0.36)' : 'rgba(215, 165, 74, 0.28)';
+    return isDark ? 'rgba(217, 164, 65, 0.42)' : 'rgba(217, 164, 65, 0.34)';
   }
   if (node.direction === 'neutral') {
-    return isDark ? '#252E3A' : '#E2E8F0';
+    return isDark ? '#252C36' : '#DCE2EA';
   }
   return getPulseColor(node.directionScore, conv, isDark, false);
 }
@@ -71,6 +49,10 @@ function getDirLabel(dir: TodayEvent['direction']): string {
   if (dir === 'negative') return '负向';
   if (dir === 'pending') return '待确认';
   return '中性';
+}
+
+function shortTicker(sym: string): string {
+  return sym.replace(/\.(SH|SZ|HK)$/i, '');
 }
 
 export function TodaySectorHeatmap({
@@ -96,13 +78,12 @@ export function TodaySectorHeatmap({
 
   const isDark = theme === 'dark';
 
-  // Tab-specific visual switches
   const [tradeMetric, setTradeMetric] = useState<'volumeRatio' | 'turnover' | 'relStrength'>('volumeRatio');
   const [bizMetric, setBizMetric] = useState<'importance' | 'count'>('importance');
   const [expMetric, setExpMetric] = useState<'epsRevision' | 'tamRevision' | 'irrDelta' | 'divergence'>('epsRevision');
   const [chipsSub, setChipsSub] = useState<'all' | '13f' | 'form4' | 'unlock' | 'buyback'>('all');
   const [opinionGroup, setOpinionGroup] = useState<'sector' | 'theme'>('sector');
-  const [hoverNode, setHoverNode] = useState<TodayAggregatedStockNode | null>(null);
+  const [hoverInfo, setHoverInfo] = useState<{ node: TodayAggregatedStockNode; x: number; y: number } | null>(null);
 
   const allStocks = useMemo(() => dataService.getStocks('ALL'), []);
   const holdingSymbols = useMemo(
@@ -110,7 +91,6 @@ export function TodaySectorHeatmap({
     [allStocks],
   );
 
-  // Filter events by chips sub-switcher if inside chips tab
   const activeEvents = useMemo(() => {
     if (categoryTab !== 'chips' || chipsSub === 'all') return events;
     if (chipsSub === '13f') return events.filter((e) => e.sourceType === '13f');
@@ -119,7 +99,6 @@ export function TodaySectorHeatmap({
     return events.filter((e) => e.filingType === 'buyback' || e.filingType === 'issuance' || e.filingType === 'reduction');
   }, [events, categoryTab, chipsSub]);
 
-  // Weight & color metric derived from tab
   const { weightMetric, colorMetric, groupBy } = useMemo<{
     weightMetric: TodayHeatmapMetric;
     colorMetric: TodayHeatmapMetric;
@@ -149,13 +128,11 @@ export function TodaySectorHeatmap({
     [activeEvents, allStocks, readIds, weightMetric, colorMetric, groupBy],
   );
 
-  // Level 1 sector squarified layout
   const sectorRects = useMemo(
     () => squarifyTreemap(groups.map((g) => ({ item: g, value: g.totalWeight })), 0, 0, 100, 100),
     [groups],
   );
 
-  // Right sidebar event stream
   const sidebarEvents = useMemo(() => {
     let base = activeEvents;
     if (selectedSymbol) {
@@ -177,48 +154,81 @@ export function TodaySectorHeatmap({
     [selectedSymbol, allStocks],
   );
 
+  // Viewport-safe hover popover positioning
+  const popW = 280;
+  const popH = 220;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+  const popLeft = hoverInfo
+    ? hoverInfo.x + 18 + popW > vw - 16
+      ? Math.max(12, hoverInfo.x - popW - 14)
+      : hoverInfo.x + 18
+    : 0;
+  const popTop = hoverInfo
+    ? Math.max(52, Math.min(vh - popH - 16, hoverInfo.y - 16))
+    : 0;
+
+  // Dynamic hover rows tailored to active categoryTab
+  const hoverRows = useMemo(() => {
+    if (!hoverInfo) return [];
+    const { node } = hoverInfo;
+    const s = node.stock;
+    const irrDelta = node.primary.irrDeltaPp ?? s.expectedIRR - s.prevIRR7D;
+    if (categoryTab === 'trade') {
+      return [
+        { k: '放量倍数', v: `${(node.primary.volumeRatio ?? s.volumeRatio).toFixed(1)}x`, cls: (node.primary.volumeRatio ?? s.volumeRatio) >= 2 ? 'text-[var(--sig-warn)]' : '' },
+        { k: '涨跌幅', v: `${s.priceChange1D >= 0 ? '+' : ''}${s.priceChange1D.toFixed(1)}%`, cls: getDirectionColorClass(s.priceChange1D, conv) },
+        { k: 'MA20偏离', v: `${s.ma20DiffPct >= 0 ? '+' : ''}${s.ma20DiffPct.toFixed(1)}%`, cls: '' },
+        { k: '预期IRR', v: fmtPct(s.expectedIRR, 1), cls: '' },
+      ];
+    }
+    if (categoryTab === 'chips') {
+      return [
+        { k: '类型', v: SOURCE_LABELS[node.primary.sourceType], cls: '' },
+        { k: '影响方向', v: getDirLabel(node.direction), cls: getDirTextColor(node.direction) },
+        { k: '机构季度变动', v: `${s.instDeltaQtrPp > 0 ? '+' : ''}${s.instDeltaQtrPp.toFixed(1)}pp`, cls: getDirectionColorClass(s.instDeltaQtrPp, conv) },
+        { k: '日期说明', v: node.primary.txOrReportDate ?? '披露当日', cls: 'text-[var(--sig-warn)]' },
+      ];
+    }
+    return [
+      { k: '预期IRR', v: fmtPct(s.expectedIRR, 1), delta: fmtPp(irrDelta, 1), cls: getDirectionColorClass(irrDelta, conv) },
+      { k: '盈利预期', v: fmtPct(s.epsRevision30D, 1, true), cls: getDirectionColorClass(s.epsRevision30D, conv) },
+      { k: '前瞻PEG', v: s.forwardPEG !== null ? s.forwardPEG.toFixed(2) : '—', cls: '' },
+      { k: '成交量', v: `${s.volumeRatio.toFixed(1)}倍`, cls: s.volumeRatio >= 2 ? 'text-[var(--sig-warn)]' : '' },
+    ];
+  }, [hoverInfo, categoryTab, conv]);
+
   return (
-    <div className="flex flex-col lg:flex-row gap-2.5 items-stretch min-h-[560px]">
-      {/* Left: Main Sector-Grouped Treemap (~75% or 100% when sidebar collapsed) */}
-      <div className={`terminal-panel p-2.5 flex flex-col min-w-0 ${sidebarCollapsed ? 'flex-1' : 'lg:w-[75%]'}`}>
-        {/* Compact Treemap Header + Contextual Switchers */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-          <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="text-[12px] font-semibold text-[var(--text-primary)] whitespace-nowrap">
-              {groupBy === 'theme' ? '按主题聚合' : '按行业分组'}热力图
-            </span>
-            <span className="text-[10.5px] text-[var(--text-muted)] font-mono-num">
-              {groups.length} 组 · {groups.reduce((a, g) => a + g.nodes.length, 0)} 只异动标的 · {activeEvents.length} 条事件
-            </span>
+    <div className="flex flex-col lg:flex-row gap-6 items-stretch">
+      {/* Left: Borderless Continuous Finviz-style Market Map */}
+      <div className={`flex flex-col min-w-0 ${sidebarCollapsed ? 'flex-1' : 'lg:w-[75%]'}`}>
+        {/* Contextual sub-switches (only rendered when needed) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-[11.5px]">
+          <div className="flex flex-wrap items-center gap-3">
             {sectorFilter !== 'ALL' && (
               <button
                 type="button"
                 onClick={() => setSectorFilter('ALL')}
-                className="px-1.5 py-0.5 rounded bg-[var(--accent-subtle)] text-[var(--accent)] text-[10.5px] cursor-pointer hover:underline"
+                className="text-[var(--accent)] cursor-pointer hover:underline"
               >
-                行业：{sectorFilter} ×
+                {sectorFilter} ×
               </button>
             )}
-          </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {/* Per-tab switcher */}
             {categoryTab === 'trade' && (
-              <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[10.5px]">
+              <div className="flex items-center gap-3">
                 {(
                   [
-                    ['volumeRatio', '放量倍数'],
-                    ['turnover', '换手/成交额'],
-                    ['relStrength', '相对强弱'],
+                    ['volumeRatio', '放量'],
+                    ['turnover', '成交额'],
+                    ['relStrength', '强弱'],
                   ] as const
                 ).map(([k, lbl]) => (
                   <button
                     key={k}
                     type="button"
                     onClick={() => setTradeMetric(k)}
-                    className={`px-2 py-0.5 rounded-sm cursor-pointer ${
-                      tradeMetric === k ? 'bg-[var(--bg-panel)] text-[var(--accent)] font-medium border border-[var(--border-strong)]' : 'text-[var(--text-secondary)] border border-transparent'
-                    }`}
+                    className={`cursor-pointer ${tradeMetric === k ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
                   >
                     {lbl}
                   </button>
@@ -227,20 +237,18 @@ export function TodaySectorHeatmap({
             )}
 
             {categoryTab === 'business' && (
-              <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[10.5px]">
+              <div className="flex items-center gap-3">
                 {(
                   [
-                    ['importance', '重要程度'],
-                    ['count', '事件数量'],
+                    ['importance', '重要度'],
+                    ['count', '事件数'],
                   ] as const
                 ).map(([k, lbl]) => (
                   <button
                     key={k}
                     type="button"
                     onClick={() => setBizMetric(k)}
-                    className={`px-2 py-0.5 rounded-sm cursor-pointer ${
-                      bizMetric === k ? 'bg-[var(--bg-panel)] text-[var(--accent)] font-medium border border-[var(--border-strong)]' : 'text-[var(--text-secondary)] border border-transparent'
-                    }`}
+                    className={`cursor-pointer ${bizMetric === k ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
                   >
                     {lbl}
                   </button>
@@ -249,11 +257,11 @@ export function TodaySectorHeatmap({
             )}
 
             {categoryTab === 'expectation' && (
-              <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[10.5px]">
+              <div className="flex items-center gap-3">
                 {(
                   [
                     ['epsRevision', '盈利修正'],
-                    ['tamRevision', 'TAM修正'],
+                    ['tamRevision', 'TAM'],
                     ['irrDelta', 'IRR变化'],
                     ['divergence', '预期背离'],
                   ] as const
@@ -262,9 +270,7 @@ export function TodaySectorHeatmap({
                     key={k}
                     type="button"
                     onClick={() => setExpMetric(k)}
-                    className={`px-2 py-0.5 rounded-sm cursor-pointer ${
-                      expMetric === k ? 'bg-[var(--bg-panel)] text-[var(--accent)] font-medium border border-[var(--border-strong)]' : 'text-[var(--text-secondary)] border border-transparent'
-                    }`}
+                    className={`cursor-pointer ${expMetric === k ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
                   >
                     {lbl}
                   </button>
@@ -273,90 +279,75 @@ export function TodaySectorHeatmap({
             )}
 
             {categoryTab === 'chips' && (
-              <>
-                <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[10.5px]">
-                  {(
-                    [
-                      ['all', '全部'],
-                      ['13f', '机构筹码'],
-                      ['form4', '内部人'],
-                      ['unlock', '解禁'],
-                      ['buyback', '回购与增发'],
-                    ] as const
-                  ).map(([k, lbl]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setChipsSub(k)}
-                      className={`px-1.5 py-0.5 rounded-sm cursor-pointer ${
-                        chipsSub === k ? 'bg-[var(--bg-panel)] text-[var(--accent)] font-medium border border-[var(--border-strong)]' : 'text-[var(--text-secondary)] border border-transparent'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex items-center gap-3">
+                {(
+                  [
+                    ['all', '全部'],
+                    ['13f', '13F'],
+                    ['form4', '内部人'],
+                    ['unlock', '解禁'],
+                    ['buyback', '回购增发'],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setChipsSub(k)}
+                    className={`cursor-pointer ${chipsSub === k ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
                 <button
                   type="button"
                   onClick={() => setEmpty13FDemo(!empty13FDemo)}
-                  className={`px-1.5 py-0.5 rounded border text-[10px] cursor-pointer ${
-                    empty13FDemo
-                      ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--accent-subtle)]'
-                      : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
-                  }`}
+                  className={`cursor-pointer text-[11px] ${empty13FDemo ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
                 >
                   {empty13FDemo ? '恢复13F' : '模拟无13F'}
                 </button>
-              </>
+              </div>
             )}
 
             {categoryTab === 'opinion' && (
-              <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[10.5px]">
+              <div className="flex items-center gap-3">
                 {(
                   [
-                    ['sector', '按行业/股票'],
-                    ['theme', '按投资主题'],
+                    ['sector', '按行业'],
+                    ['theme', '按主题'],
                   ] as const
                 ).map(([k, lbl]) => (
                   <button
                     key={k}
                     type="button"
                     onClick={() => setOpinionGroup(k)}
-                    className={`px-2 py-0.5 rounded-sm cursor-pointer ${
-                      opinionGroup === k ? 'bg-[var(--bg-panel)] text-[var(--accent)] font-medium border border-[var(--border-strong)]' : 'text-[var(--text-secondary)] border border-transparent'
-                    }`}
+                    className={`cursor-pointer ${opinionGroup === k ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
                   >
                     {lbl}
                   </button>
                 ))}
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              aria-label={sidebarCollapsed ? '展开右侧情报栏' : '收起右侧情报栏'}
-              title={sidebarCollapsed ? '展开右侧情报栏' : '全屏热力图（收起情报栏）'}
-              className="p-1 rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              {sidebarCollapsed ? <PanelRightOpen className="w-3.5 h-3.5" /> : <PanelRightClose className="w-3.5 h-3.5" />}
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            aria-label={sidebarCollapsed ? '展开事件栏' : '收起事件栏'}
+            title={sidebarCollapsed ? '展开事件栏' : '全屏热力图'}
+            className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer p-0.5"
+          >
+            {sidebarCollapsed ? <PanelRightOpen className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
+          </button>
         </div>
 
-        {/* 2-Level Sector-Grouped Treemap Canvas */}
+        {/* Continuous Borderless Treemap */}
         <div
-          className="relative flex-1 min-h-[480px] rounded overflow-hidden bg-[var(--bg-canvas)] border border-[var(--border-subtle)] select-none"
-          onMouseLeave={() => setHoverNode(null)}
+          className="relative w-full min-h-[540px] h-[calc(100vh-205px)] max-h-[700px] select-none"
+          onMouseLeave={() => setHoverInfo(null)}
         >
           {sectorRects.length === 0 ? (
-            <div className="h-full min-h-[460px] flex flex-col items-center justify-center text-center px-6 gap-1.5">
-              <p className="text-[14px] font-medium text-[var(--text-primary)]">
-                当前时间窗口与筛选条件下暂无新增有效事件
-              </p>
-              <p className="text-[11.5px] text-[var(--text-muted)]">
-                严格遵循 24H 增量原则：不会用历史旧数据或静态行情填满热力图
-              </p>
+            <div className="h-full min-h-[420px] flex items-center justify-center text-[13px] text-[var(--text-muted)]">
+              暂无数据
             </div>
           ) : (
             sectorRects.map((sr) => {
@@ -368,7 +359,7 @@ export function TodaySectorHeatmap({
                 100,
                 100,
               );
-              const showSectorHeader = sr.w >= 12 && sr.h >= 14;
+              const showSectorLabel = sr.w >= 9 && sr.h >= 11;
               const isSectorSelected = sectorFilter === g.sector;
 
               return (
@@ -380,239 +371,208 @@ export function TodaySectorHeatmap({
                     width: `${sr.w}%`,
                     height: `${sr.h}%`,
                   }}
-                  className={`absolute p-[2px] flex flex-col ${
-                    isSectorSelected ? 'z-20' : 'z-10'
-                  }`}
+                  className="absolute p-[2px] flex flex-col"
                 >
-                  <div
-                    className={`w-full h-full flex flex-col rounded-[3px] overflow-hidden border ${
-                      isSectorSelected
-                        ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/60'
-                        : 'border-[var(--border-strong)]/80'
-                    } bg-[var(--bg-elevated)]`}
-                  >
-                    {showSectorHeader && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedSymbol(null);
-                          setSectorFilter(sectorFilter === g.sector ? 'ALL' : g.sector);
-                        }}
-                        className="h-[19px] px-1.5 flex items-center justify-between gap-1 text-[10px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] bg-[var(--bg-panel)]/95 border-b border-[var(--border-subtle)] cursor-pointer shrink-0 truncate"
-                        title={`点击按「${g.sector}」筛选`}
-                      >
-                        <span className="truncate">{g.sector}</span>
-                        <span className="font-mono-num text-[9.5px] text-[var(--text-muted)] shrink-0">
-                          {g.totalEvents}
-                        </span>
-                      </button>
-                    )}
+                  {showSectorLabel && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedSymbol(null);
+                        setSectorFilter(sectorFilter === g.sector ? 'ALL' : g.sector);
+                      }}
+                      className={`h-[17px] px-0.5 flex items-center text-[10px] truncate shrink-0 cursor-pointer transition-colors ${
+                        isSectorSelected
+                          ? 'text-[var(--accent)] font-medium'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <span className="truncate">{g.sector}</span>
+                    </button>
+                  )}
 
-                    <div className="relative flex-1 min-h-0">
-                      {stockRects.map((stR) => {
-                        const n = stR.item;
-                        const bg = getSemanticBg(n, conv, isDark);
-                        const isHold = n.stock.currentWeightPct > 0;
-                        const isWatch = watchlist.includes(n.symbol);
-                        const isSel = selectedSymbol === n.symbol;
-                        const Icon = SOURCE_ICON[n.primary.sourceType];
+                  <div className="relative flex-1 min-h-0">
+                    {stockRects.map((stR) => {
+                      const n = stR.item;
+                      const bg = getSemanticBg(n, conv, isDark);
+                      const isHold = n.stock.currentWeightPct > 0;
+                      const isWatch = watchlist.includes(n.symbol);
+                      const isSel = selectedSymbol === n.symbol;
 
-                        // Dynamic node size tier (inside its sector box)
-                        const absArea = (sr.w * stR.w * sr.h * stR.h) / 10000;
-                        const isLarge = absArea >= 6.5;
-                        const isMedium = !isLarge && absArea >= 2.2;
+                      // Strict adaptive density per design spec:
+                      // XL: name + 1 key delta | L: name | M: ticker | S/XS: color only
+                      const tileW = (sr.w * stR.w) / 100;
+                      const tileH = (sr.h * stR.h) / 100;
+                      const pctArea = (tileW * tileH) / 100;
+                      const tier =
+                        pctArea >= 6.5 && tileW >= 14 && tileH >= 16
+                          ? 'xl'
+                          : pctArea >= 2.8 && tileW >= 9 && tileH >= 11
+                            ? 'lg'
+                            : pctArea >= 1.0 && tileW >= 5.5 && tileH >= 7
+                              ? 'md'
+                              : 'sm';
 
-                        const borderCls = isSel
-                          ? 'ring-2 ring-inset ring-white z-30'
-                          : isHold
-                            ? 'ring-[1.5px] ring-inset ring-[var(--accent)]/85'
-                            : isWatch
-                              ? 'ring-1 ring-inset ring-[var(--sig-warn)]/80'
-                              : 'border border-black/25';
-
-                        return (
-                          <button
-                            key={n.symbol}
-                            type="button"
-                            onClick={() => {
-                              setSelectedSymbol(selectedSymbol === n.symbol ? null : n.symbol);
-                              markEventsRead(n.events.map((e) => e.id));
-                            }}
-                            onDoubleClick={() => onOpenDetail(n.symbol)}
-                            onMouseEnter={() => setHoverNode(n)}
-                            style={{
-                              left: `${stR.x}%`,
-                              top: `${stR.y}%`,
-                              width: `${stR.w}%`,
-                              height: `${stR.h}%`,
-                              backgroundColor: bg,
-                            }}
-                            aria-label={`${n.name} ${n.symbol} ${n.eventCount}项事件`}
-                            className={`absolute p-1 overflow-hidden flex flex-col items-center justify-center text-center transition-all hover:brightness-115 cursor-pointer ${borderCls}`}
+                      return (
+                        <button
+                          key={n.symbol}
+                          type="button"
+                          onClick={() => {
+                            setSelectedSymbol(selectedSymbol === n.symbol ? null : n.symbol);
+                            markEventsRead(n.events.map((e) => e.id));
+                          }}
+                          onDoubleClick={() => onOpenDetail(n.symbol)}
+                          onMouseEnter={(e) => setHoverInfo({ node: n, x: e.clientX, y: e.clientY })}
+                          onMouseMove={(e) => setHoverInfo({ node: n, x: e.clientX, y: e.clientY })}
+                          onFocus={(e) => {
+                            const r = e.currentTarget.getBoundingClientRect();
+                            setHoverInfo({ node: n, x: r.left + r.width / 2, y: r.top + r.height / 2 });
+                          }}
+                          onBlur={() => setHoverInfo(null)}
+                          style={{
+                            left: `${stR.x}%`,
+                            top: `${stR.y}%`,
+                            width: `${stR.w}%`,
+                            height: `${stR.h}%`,
+                          }}
+                          aria-label={`${n.name} ${n.symbol}`}
+                          className="absolute p-[0.75px] focus:outline-none group cursor-pointer"
+                        >
+                          <div
+                            style={{ backgroundColor: bg }}
+                            className={`relative w-full h-full flex flex-col items-center justify-center text-center overflow-hidden transition-all duration-100 group-hover:brightness-115 ${
+                              isSel ? 'brightness-120 ring-1 ring-inset ring-white/90' : ''
+                            }`}
                           >
-                            {/* Top corners: NEW tag + independent event count badge */}
-                            {isLarge && n.isNew15m && (
-                              <span className="absolute top-1 left-1 px-1 rounded-[2px] bg-[var(--accent)] text-white text-[8px] font-mono-num font-bold leading-tight">
-                                NEW
-                              </span>
-                            )}
-                            {(isLarge || isMedium) && (
-                              <span className="absolute top-1 right-1 flex items-center gap-0.5 px-1 rounded-[2px] bg-black/45 text-white text-[9px] font-mono-num leading-tight">
-                                <Icon className="w-2.5 h-2.5 opacity-85" />
-                                <span>{n.eventCount}</span>
-                              </span>
+                            {/* Minimal freshness dot (top-right, no text badge) */}
+                            {n.isNew15m && tier !== 'sm' && (
+                              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white/90" />
                             )}
 
-                            {/* Stock Identifier */}
-                            <span
-                              className={`font-semibold leading-tight truncate max-w-[94%] ${
-                                isDark ? 'text-[#F8FAFC]' : 'text-[#0F172A]'
-                              } ${isLarge ? 'text-[12.5px]' : isMedium ? 'text-[10.5px]' : 'text-[9px]'}`}
-                            >
-                              {isLarge ? `${n.name}` : n.market === 'CN' ? n.name : n.symbol}
-                            </span>
+                            {/* Quiet bottom accent bar for holding / watchlist */}
+                            {(isHold || isWatch) && (
+                              <span
+                                className={`absolute left-0 right-0 bottom-0 h-[2px] ${
+                                  isHold ? 'bg-[var(--accent)]/90' : 'bg-[var(--sig-warn)]/80'
+                                }`}
+                              />
+                            )}
 
-                            {isLarge && (
+                            {tier === 'xl' && (
                               <>
                                 <span
-                                  className={`font-mono-num text-[9.5px] leading-tight ${
-                                    isDark ? 'text-white/70' : 'text-[#0F172A]/70'
+                                  className={`text-[13.5px] font-medium leading-tight truncate max-w-[90%] ${
+                                    isDark ? 'text-white/95' : 'text-[#0F172A]'
                                   }`}
                                 >
-                                  {n.symbol}
+                                  {n.name}
                                 </span>
                                 <span
-                                  className={`text-[10px] font-mono-num font-semibold mt-0.5 truncate max-w-[94%] ${
-                                    isDark ? 'text-white/95' : 'text-[#0F172A]'
+                                  className={`font-mono-num text-[11px] mt-1 truncate max-w-[90%] ${
+                                    isDark ? 'text-white/80' : 'text-[#0F172A]/80'
                                   }`}
                                 >
                                   {n.displayDelta}
                                 </span>
-                                <span
-                                  className={`text-[9.5px] leading-tight line-clamp-1 max-w-[94%] mt-0.5 ${
-                                    isDark ? 'text-white/75' : 'text-[#0F172A]/75'
-                                  }`}
-                                >
-                                  {n.primary.categoryTag} · {fmtRelativeTime(n.latestTimeIso)}
-                                </span>
                               </>
                             )}
 
-                            {isMedium && (
+                            {tier === 'lg' && (
                               <span
-                                className={`font-mono-num text-[9.5px] font-medium truncate max-w-[94%] mt-0.5 ${
-                                  isDark ? 'text-white/90' : 'text-[#0F172A]/90'
+                                className={`text-[11.5px] font-medium leading-tight truncate max-w-[90%] ${
+                                  isDark ? 'text-white/92' : 'text-[#0F172A]'
                                 }`}
                               >
-                                {n.displayDelta}
+                                {n.name}
                               </span>
                             )}
-                          </button>
-                        );
-                      })}
-                    </div>
+
+                            {tier === 'md' && (
+                              <span
+                                className={`font-mono-num text-[10px] leading-tight truncate max-w-[90%] ${
+                                  isDark ? 'text-white/85' : 'text-[#0F172A]/85'
+                                }`}
+                              >
+                                {shortTicker(n.symbol)}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );
             })
           )}
-
-          {/* Hover Tooltip Readout pinned inside bottom */}
-          {hoverNode && (
-            <div className="pointer-events-none absolute left-2 bottom-2 max-w-[88%] px-3 py-2 rounded bg-[var(--bg-elevated)]/96 border border-[var(--border-strong)] shadow-lg z-40 text-[11px] space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-bold text-[var(--text-primary)]">{hoverNode.name}</span>
-                <span className="font-mono-num text-[var(--text-muted)]">{hoverNode.symbol}</span>
-                <span className="text-[var(--text-secondary)]">{hoverNode.sector}</span>
-                <span className={`font-semibold ${getDirTextColor(hoverNode.direction)}`}>
-                  {getDirLabel(hoverNode.direction)}
-                </span>
-                <span className="font-mono-num text-[var(--accent)]">{hoverNode.eventCount} 条新事件</span>
-                <span className="font-mono-num text-[var(--text-muted)]">{fmtRelativeTime(hoverNode.latestTimeIso)}</span>
-              </div>
-              <p className="text-[var(--text-primary)] truncate">{hoverNode.primary.title}</p>
-              <p className="text-[10.5px] text-[var(--text-muted)]">
-                来源：{hoverNode.primary.sourceName} · 点击选中查看右侧全部事件，双击打开统一详情抽屉
-              </p>
-            </div>
-          )}
         </div>
 
-        {/* Compact Legend Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[10.5px] text-[var(--text-muted)]">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#2FA875]" /> 正向
+        {/* Minimal Single-Line Color Key */}
+        <div className="flex items-center justify-between pt-2 text-[10.5px] text-[var(--text-muted)]">
+          <div className="flex items-center gap-3.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 bg-[#2EB88A]" /> 正向
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#E05252]" /> 负向
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 bg-[#E0636B]" /> 负向
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#334155]" /> 中性
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 bg-[#3A4350]" /> 中性
             </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-[2px] bg-[#D7A54A]/60" /> 影响待确认
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-[2px] border border-[var(--accent)]" /> 持仓
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-[2px] border border-[var(--sig-warn)]" /> 自选
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2 h-2 bg-[#D9A441]/65" /> 待确认
             </span>
           </div>
-          <span>面积 = {categoryTab === 'trade' ? '异动强度' : categoryTab === 'opinion' ? '观点数' : '事件重要程度'} · 颜色 ≠ 股价涨跌</span>
+          <span className="hidden sm:inline">面积 · 重要度</span>
         </div>
       </div>
 
-      {/* Right: Collapsible Intelligence Sidebar (~25%) */}
+      {/* Right: Quiet Borderless Event Stream */}
       {!sidebarCollapsed && (
-        <aside className="lg:w-[25%] min-w-[270px] terminal-panel p-2.5 flex flex-col max-h-[620px]">
+        <aside className="lg:w-[25%] min-w-[256px] flex flex-col max-h-[calc(100vh-175px)]">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)] shrink-0">
             {selectedStockObj ? (
-              <div className="flex items-center justify-between w-full gap-1 min-w-0">
-                <div className="min-w-0">
-                  <div className="text-[12.5px] font-semibold text-[var(--text-primary)] truncate">
-                    {selectedStockObj.name} <span className="font-mono-num text-[11px] text-[var(--text-muted)]">{selectedStockObj.symbol}</span>
-                  </div>
-                  <div className="text-[10px] text-[var(--text-muted)]">
-                    窗口内共 {sidebarEvents.length} 条相关事件
-                  </div>
+              <div className="flex items-center justify-between w-full gap-2 min-w-0">
+                <div className="text-[12.5px] font-medium text-[var(--text-primary)] truncate">
+                  {selectedStockObj.name}
+                  <span className="ml-1.5 font-mono-num text-[11px] font-normal text-[var(--text-muted)]">
+                    {shortTicker(selectedStockObj.symbol)}
+                  </span>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-2.5 shrink-0 text-[11.5px]">
                   <button
                     type="button"
                     onClick={() => onOpenDetail(selectedStockObj.symbol)}
-                    className="px-1.5 py-0.5 rounded bg-[var(--accent)] text-white text-[10.5px] font-medium cursor-pointer flex items-center gap-0.5"
+                    className="text-[var(--accent)] hover:underline cursor-pointer inline-flex items-center gap-0.5"
                   >
                     <span>详情</span>
-                    <ArrowRight className="w-2.5 h-2.5" />
+                    <ArrowRight className="w-3 h-3" />
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedSymbol(null)}
-                    className="px-1.5 py-0.5 rounded border border-[var(--border-subtle)] text-[10.5px] text-[var(--text-secondary)] cursor-pointer"
+                    className="text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     返回
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] w-full">
+              <div className="flex items-center gap-4 text-[12px]">
                 {(
                   [
-                    ['latest', '最新事件'],
-                    ['important', '重要事件'],
-                    ['holding', '持仓事件'],
+                    ['latest', '最新'],
+                    ['important', '重要'],
+                    ['holding', '持仓'],
                   ] as [TodaySidebarFilter, string][]
                 ).map(([k, lbl]) => (
                   <button
                     key={k}
                     type="button"
                     onClick={() => setSidebarTab(k)}
-                    className={`flex-1 py-1 text-[11px] rounded-sm cursor-pointer ${
+                    className={`cursor-pointer transition-colors ${
                       sidebarTab === k
-                        ? 'bg-[var(--bg-panel)] text-[var(--accent)] font-medium border border-[var(--border-strong)]'
-                        : 'text-[var(--text-secondary)] border border-transparent'
+                        ? 'text-[var(--text-primary)] font-medium'
+                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {lbl}
@@ -622,26 +582,18 @@ export function TodaySectorHeatmap({
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] mt-1 pr-0.5">
+          <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] pr-1">
             {sidebarEvents.length === 0 ? (
-              <div className="py-10 text-center text-[11.5px] text-[var(--text-muted)]">
-                暂无匹配事件
-              </div>
+              <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">暂无数据</div>
             ) : (
               sidebarEvents.map((ev) => (
-                <div key={ev.id} className="py-2 space-y-1">
-                  <div className="flex items-center justify-between gap-1 text-[10px]">
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span className="px-1 rounded-[2px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)] shrink-0">
-                        {SOURCE_LABELS[ev.sourceType]}
-                      </span>
-                      <span className={`font-medium shrink-0 ${getDirTextColor(ev.direction)}`}>
-                        {getDirLabel(ev.direction)}
-                      </span>
-                    </div>
-                    <span className="font-mono-num text-[var(--text-muted)] shrink-0">
-                      {fmtRelativeTime(ev.effectiveTimeIso)}
+                <div key={ev.id} className="py-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
+                    <span className="flex items-center gap-1.5 min-w-0 truncate">
+                      <span>{SOURCE_LABELS[ev.sourceType]}</span>
+                      <span className={getDirTextColor(ev.direction)}>{getDirLabel(ev.direction)}</span>
                     </span>
+                    <span className="font-mono-num shrink-0">{fmtRelativeTime(ev.effectiveTimeIso)}</span>
                   </div>
 
                   <button
@@ -649,39 +601,25 @@ export function TodaySectorHeatmap({
                     onClick={() => ev.symbols[0] && onOpenDetail(ev.symbols[0])}
                     className="text-left w-full group cursor-pointer"
                   >
-                    <p className="text-[12px] font-medium text-[var(--text-primary)] leading-snug group-hover:text-[var(--accent)] line-clamp-2">
+                    <p className="text-[12.5px] text-[var(--text-primary)] leading-snug group-hover:text-[var(--accent)] line-clamp-2 transition-colors">
                       {ev.title}
                     </p>
                   </button>
 
-                  {ev.txOrReportDate && (
-                    <div className="text-[10px] text-[var(--sig-warn)] font-mono-num">{ev.txOrReportDate}</div>
-                  )}
-
-                  {ev.sourceType === 'investor' && ev.claimType && (
-                    <div className="text-[10px] text-[var(--accent)]">
-                      {ev.claimType === 'filed_buy'
-                        ? '文件证实买入'
-                        : ev.claimType === 'self_reported_buy'
-                          ? '自述买入（未经证实）'
-                          : '公开观点（非持仓证实）'}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between gap-1 text-[10.5px]">
-                    <div className="flex flex-wrap gap-1 min-w-0">
-                      {ev.symbols.slice(0, 3).map((sym) => (
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <div className="flex items-center gap-2 min-w-0 truncate">
+                      {ev.symbols.slice(0, 2).map((sym) => (
                         <button
                           key={sym}
                           type="button"
                           onClick={() => onOpenDetail(sym)}
-                          className="font-mono-num text-[10px] text-[var(--accent)] hover:underline cursor-pointer"
+                          className="font-mono-num text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"
                         >
-                          {sym}
+                          {shortTicker(sym)}
                         </button>
                       ))}
                     </div>
-                    <span className="font-mono-num font-semibold text-[var(--text-primary)] shrink-0">
+                    <span className={`font-mono-num shrink-0 ${getDirTextColor(ev.direction)}`}>
                       {ev.deltaHighlight}
                     </span>
                   </div>
@@ -690,18 +628,67 @@ export function TodaySectorHeatmap({
             )}
 
             {unmappedEvents.length > 0 && !selectedSymbol && (
-              <div className="pt-2 text-[10.5px] text-[var(--text-muted)]">
-                另含 {unmappedEvents.length} 条宏观/行业级事件（不强行映射个股）
+              <div className="py-2.5 text-[11px] text-[var(--text-muted)]">
+                另含 {unmappedEvents.length} 条行业级事件
               </div>
             )}
           </div>
 
           {categoryTab === 'opinion' && (
-            <div className="mt-2 pt-1.5 border-t border-[var(--border-subtle)] text-[10px] text-[var(--sig-warn)]">
-              X API 未接入（Mock 摘录），严格区分观点、自述买入与披露证实买入。
+            <div className="pt-2 text-[10.5px] text-[var(--sig-warn)]">
+              X 未接入 · Mock 摘录
             </div>
           )}
         </aside>
+      )}
+
+      {/* Dynamic Floating Hover Card (Layer 2 on demand) */}
+      {hoverInfo && (
+        <div
+          role="tooltip"
+          style={{
+            left: `${popLeft}px`,
+            top: `${popTop}px`,
+            width: `${popW}px`,
+            boxShadow: 'var(--shadow-popover)',
+          }}
+          className="fixed z-50 pointer-events-none terminal-elevated p-3 space-y-2.5 text-[11.5px]"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="min-w-0 truncate">
+              <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                {shortTicker(hoverInfo.node.symbol)}
+              </span>
+              <span className="ml-1.5 text-[var(--text-secondary)]">{hoverInfo.node.name}</span>
+            </div>
+            <span className={`text-[10.5px] shrink-0 ${getDirTextColor(hoverInfo.node.direction)}`}>
+              {getDirLabel(hoverInfo.node.direction)}
+            </span>
+          </div>
+
+          <div className="space-y-1 font-mono-num">
+            {hoverRows.map((row) => (
+              <div key={row.k} className="flex items-center justify-between gap-2">
+                <span className="font-sans text-[var(--text-muted)]">{row.k}</span>
+                <span className={`tabular-nums ${row.cls || 'text-[var(--text-primary)]'}`}>
+                  {row.v}
+                  {'delta' in row && row.delta && (
+                    <span className="ml-1.5 opacity-85">{row.delta}</span>
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1">
+            <p className="text-[11.5px] text-[var(--text-primary)] leading-snug line-clamp-2">
+              {hoverInfo.node.primary.title}
+            </p>
+            <p className="text-[10.5px] text-[var(--text-muted)] font-mono-num">
+              {fmtRelativeTime(hoverInfo.node.latestTimeIso)}更新 · {hoverInfo.node.eventCount} 条事件
+            </p>
+          </div>
+        </div>
       )}
     </div>
   );

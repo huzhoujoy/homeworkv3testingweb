@@ -170,11 +170,11 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
     maxAgeDays >= 90 ? '全部' : maxAgeDays >= 30 ? '≤30天' : maxAgeDays >= 7 ? '≤7天' : maxAgeDays >= 3 ? '≤3天' : '≤24h';
 
   return (
-    <div className="space-y-3">
-      {/* Compact Pulse Control Bar */}
-      <div className="terminal-panel px-3 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-          <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+    <div className="space-y-4">
+      {/* Quiet Borderless Control Row */}
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-[12px]">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-3">
             {SCOPES.map((sc) => (
               <button
                 key={sc.key}
@@ -183,13 +183,13 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
                   setPulseScope(sc.key);
                   setSectorFilter('ALL');
                 }}
-                className={`px-2 py-0.5 rounded-sm cursor-pointer whitespace-nowrap ${
+                className={`cursor-pointer whitespace-nowrap transition-colors ${
                   pulseScope === sc.key
-                    ? 'bg-[var(--accent-subtle)] text-[var(--accent)] font-medium'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'text-[var(--text-primary)] font-medium'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {sc.label}
+                {sc.label === '全部市场' ? '全市场' : sc.label === '我的持仓' ? '持仓' : sc.label === '自选股' ? '自选' : sc.label}
               </button>
             ))}
           </div>
@@ -201,11 +201,11 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
               setHierarchy(e.target.value as PulseHierarchy);
               setSectorFilter('ALL');
             }}
-            className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] cursor-pointer"
+            className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer"
           >
             {HIERARCHIES.map((h) => (
               <option key={h.key} value={h.key}>
-                层级：{h.label}
+                {h.label}
               </option>
             ))}
           </select>
@@ -214,11 +214,11 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
             aria-label="面积权重"
             value={areaWeight}
             onChange={(e) => setAreaWeight(e.target.value as PulseAreaWeight)}
-            className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] cursor-pointer"
+            className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer"
           >
             {WEIGHTS.map((w) => (
               <option key={w.key} value={w.key}>
-                面积：{w.label}
+                {w.label}
               </option>
             ))}
           </select>
@@ -230,11 +230,11 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
               setPulseFilter(e.target.value as PulseFilterType);
               setQuickSummaryFilter(null);
             }}
-            className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] cursor-pointer"
+            className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer"
           >
             {FILTERS.map((f) => (
               <option key={f.key} value={f.key}>
-                筛选：{f.label}
+                {f.label}
               </option>
             ))}
           </select>
@@ -259,61 +259,58 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
         </div>
       </div>
 
-      {/* Breadcrumb when drilled down + Unified Visual Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+      {/* Breadcrumb + Compact Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[12px]">
           <button
             type="button"
             onClick={() => setSectorFilter('ALL')}
             className={`cursor-pointer ${
               sectorFilter === 'ALL'
-                ? 'font-semibold text-[var(--text-primary)]'
+                ? 'font-medium text-[var(--text-primary)]'
                 : 'text-[var(--accent)] hover:underline'
             }`}
           >
-            全市场（{scopedStocks.length}只）
+            全市场
           </button>
           {sectorFilter !== 'ALL' && (
             <>
               <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-              <span className="font-semibold text-[var(--text-primary)]">{sectorFilter}</span>
+              <span className="font-medium text-[var(--text-primary)]">{sectorFilter}</span>
             </>
           )}
-          <span className="text-[11px] text-[var(--text-muted)] ml-2 hidden lg:inline">
-            左右两图位置完全同步 · 左绿右红 = 经营改善但市场降温
-          </span>
         </div>
         <PulseVisualLegend compact />
       </div>
 
-      {/* Signature P0 Dual-Synced Treemaps */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+      {/* Dual-Synced Borderless Treemaps */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <DualPulseTreemap
           items={leftItems}
-          title="经营变化地图 · Fundamental Pulse"
-          subtitle="订单 / 供需 / ROIC / 利润率脉冲"
+          title="经营变化"
+          subtitle=""
           hierarchy={hierarchy}
           areaWeight={areaWeight}
           onSelectSector={(sec) => setSectorFilter(sectorFilter === sec ? 'ALL' : sec)}
           onSelectStock={(sym) => openPulseDrawer(sym)}
           onHoverStock={onHoverStock}
-          height={420}
+          height={440}
         />
         <DualPulseTreemap
           items={rightItems}
-          title="市场情绪地图 · Market Pulse"
-          subtitle="价格 / 估值倍数 / 放量 / 13F资金脉冲"
+          title="市场情绪"
+          subtitle=""
           hierarchy={hierarchy}
           areaWeight={areaWeight}
           onSelectSector={(sec) => setSectorFilter(sectorFilter === sec ? 'ALL' : sec)}
           onSelectStock={(sym) => openPulseDrawer(sym)}
           onHoverStock={onHoverStock}
-          height={420}
+          height={440}
         />
       </div>
 
-      {/* Bottom Interactive Change Summary Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {/* Quiet Borderless Inline Summary Strip */}
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-2 pt-2 border-t border-[var(--border-subtle)]">
         {summaryCards.map((card) => {
           const active = quickSummaryFilter === card.key;
           return (
@@ -322,12 +319,12 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
               type="button"
               onClick={() => setQuickSummaryFilter(active ? null : card.key)}
               title={card.filterHint}
-              className={`terminal-panel px-3 py-2 text-left transition-colors cursor-pointer ${
-                active ? 'border-[var(--accent)] bg-[var(--accent-subtle)]' : 'hover:border-[var(--border-strong)]'
-              }`}
+              className="text-left transition-opacity cursor-pointer hover:opacity-100"
             >
-              <div className="text-[11px] text-[var(--text-muted)]">{card.label}</div>
-              <div className="font-mono-num text-[17px] font-semibold text-[var(--text-primary)] mt-0.5 leading-tight">
+              <div className={`text-[11px] ${active ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'}`}>
+                {card.label}
+              </div>
+              <div className={`font-mono-num text-[17px] leading-tight mt-0.5 ${active ? 'text-[var(--accent)] font-medium' : 'text-[var(--text-primary)]'}`}>
                 {card.value}
               </div>
             </button>

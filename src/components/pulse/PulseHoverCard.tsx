@@ -70,7 +70,7 @@ export function PulseHoverCard({
         width: `${cardW}px`,
         boxShadow: 'var(--shadow-popover)',
       }}
-      className={`fixed z-50 terminal-elevated p-3 border border-[var(--border-strong)] ${
+      className={`fixed z-50 terminal-elevated p-3 ${
         pinned ? 'pointer-events-auto' : 'pointer-events-none'
       }`}
     >
@@ -100,22 +100,22 @@ export function PulseHoverCard({
       {/* Key Metrics */}
       <div className="py-2 space-y-1 text-[11.5px] font-mono-num border-b border-[var(--border-subtle)]">
         <div className="flex justify-between">
-          <span className="font-sans text-[var(--text-muted)]">Expected IRR</span>
+          <span className="font-sans text-[var(--text-muted)]">预期IRR</span>
           <span>
             <strong className="text-[var(--accent)]">{fmtPct(stock.expectedIRR, 1)}</strong>
             <span className={`ml-1.5 ${getDirectionColorClass(delta30D, conv)}`}>{fmtPp(delta30D, 1)}</span>
           </span>
         </div>
         <div className="flex justify-between">
-          <span className="font-sans text-[var(--text-muted)]">未来利润增速</span>
+          <span className="font-sans text-[var(--text-muted)]">利润增速</span>
           <span className="text-[var(--text-primary)]">{fmtPct(stock.nextYrNiGrowth, 1)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="font-sans text-[var(--text-muted)]">30日盈利预期</span>
+          <span className="font-sans text-[var(--text-muted)]">盈利预期</span>
           <span className={getDirectionColorClass(stock.epsRevision30D, conv)}>{fmtPct(stock.epsRevision30D, 1, true)}</span>
         </div>
         <div className="flex justify-between">
-          <span className="font-sans text-[var(--text-muted)]">Forward PEG</span>
+          <span className="font-sans text-[var(--text-muted)]">前瞻PEG</span>
           <span className="text-[var(--text-primary)]">
             {fmtNum(stock.forwardPEG, 2)}
             {stock.forwardPEGPrev !== null && (

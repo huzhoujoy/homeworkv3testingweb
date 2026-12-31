@@ -229,8 +229,8 @@ export function LoadingState({ message = '正在加载研究数据…' }: { mess
 }
 
 export function EmptyState({
-  title = '当前条件下暂无显著变化',
-  description = '可以尝试切换时间窗口、市场范围或筛选条件。',
+  title = '暂无数据',
+  description = '',
   actionLabel,
   onAction,
 }: {
@@ -241,14 +241,14 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-      <Inbox className="w-6 h-6 text-[var(--text-muted)] mb-2" />
-      <p className="text-[13px] font-medium text-[var(--text-primary)]">{title}</p>
-      <p className="text-[12px] text-[var(--text-secondary)] mt-1 max-w-md">{description}</p>
+      <Inbox className="w-5 h-5 text-[var(--text-muted)] mb-2 opacity-60" />
+      <p className="text-[13px] text-[var(--text-secondary)]">{title}</p>
+      {description && <p className="text-[11.5px] text-[var(--text-muted)] mt-1 max-w-md">{description}</p>}
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-3 px-3 py-1.5 text-[12px] font-medium rounded border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="mt-3 px-3 py-1 text-[12px] rounded-md bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
         >
           {actionLabel}
         </button>
@@ -257,18 +257,18 @@ export function EmptyState({
   );
 }
 
-export function ErrorState({ message = '数据接口请求失败，请稍后重试。', onRetry }: { message?: string; onRetry?: () => void }) {
+export function ErrorState({ message = '加载失败', onRetry }: { message?: string; onRetry?: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-      <AlertCircle className="w-6 h-6 text-[var(--sig-red)] mb-2" />
-      <p className="text-[13px] font-medium text-[var(--text-primary)]">{message}</p>
+      <AlertCircle className="w-5 h-5 text-[var(--sig-red)] mb-2 opacity-80" />
+      <p className="text-[13px] text-[var(--text-primary)]">{message}</p>
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
-          className="mt-3 px-3 py-1.5 text-[12px] font-medium rounded border border-[var(--border-strong)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          className="mt-3 px-3 py-1 text-[12px] rounded-md bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
         >
-          重新加载
+          重试
         </button>
       )}
     </div>

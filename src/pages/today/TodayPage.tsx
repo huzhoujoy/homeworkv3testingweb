@@ -24,7 +24,7 @@ const CATEGORY_TABS: { id: TodayCategoryTab; label: string }[] = [
 ];
 
 export function TodayPage() {
-  const viewMode = useAppStore((s) => s.viewMode); // 'pulse' = ▦ 热力图, 'data' = ☰ 表格
+  const viewMode = useAppStore((s) => s.viewMode); // 'pulse' = 热力图, 'data' = 表格
   const market = useAppStore((s) => s.market);
   const setMarket = useAppStore((s) => s.setMarket);
   const categoryTab = useAppStore((s) => s.todayCategoryTab);
@@ -59,13 +59,11 @@ export function TodayPage() {
     [allStocks],
   );
 
-  // Sync global market filter (`全部/A股/美股`) cleanly with Today filter
   const effectiveScope: 'ALL' | 'US' | 'CN' | 'holding' | 'watchlist' = useMemo(() => {
     if (todayScope === 'holding' || todayScope === 'watchlist') return todayScope;
     return market;
   }, [todayScope, market]);
 
-  // Base window events BEFORE category tab / sector / type filters (keeps tab badges honest)
   const baseWindowEvents = useMemo(
     () =>
       filterTodayEvents(MOCK_TODAY_EVENTS, {
@@ -85,7 +83,6 @@ export function TodayPage() {
     [lastVisitIso, readEventIds, todayOnlyUnread, todayOnlyMajor, effectiveScope, watchlist, holdingSymbols, todayEmpty13FDemo],
   );
 
-  // Further apply global market when scope is holding/watchlist
   const marketScopedEvents = useMemo(() => {
     if (market === 'ALL') return baseWindowEvents;
     return baseWindowEvents.filter((e) => e.markets.includes(market));
@@ -101,16 +98,16 @@ export function TodayPage() {
     [marketScopedEvents, allStocks],
   );
 
-  // Shared filtered dataset used 1:1 by BOTH Heatmap View and Table View!
   const sharedFilteredEvents = useMemo(() => {
     let list = filterEventsByCategoryTab(marketScopedEvents, categoryTab);
     if (typeFilter !== 'ALL') {
       list = list.filter((e) => e.sourceType === typeFilter);
     }
     if (sectorFilter !== 'ALL') {
-      list = list.filter((e) =>
-        e.symbols.some((sym) => stockMap.get(sym)?.sector === sectorFilter) ||
-        e.sectors.includes(sectorFilter),
+      list = list.filter(
+        (e) =>
+          e.symbols.some((sym) => stockMap.get(sym)?.sector === sectorFilter) ||
+          e.sectors.includes(sectorFilter),
       );
     }
     return list;
@@ -119,14 +116,14 @@ export function TodayPage() {
   const isHeatmap = viewMode === 'pulse';
 
   return (
-    <div className="px-3 py-2 space-y-2 max-w-[1680px] mx-auto">
-      {/* Row 2 (Compact): Today Title + 6 Secondary Category Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5">
-        <div className="flex items-center gap-3 min-w-0 overflow-x-auto">
-          <h1 className="text-[15px] font-bold tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0 pr-1">
-            Today <span className="text-[12px] font-normal text-[var(--text-muted)]">今日</span>
+    <div className="px-4 py-3 space-y-3 max-w-[1680px] mx-auto">
+      {/* Row 1: Quiet Title + Minimal Underline Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border-subtle)]">
+        <div className="flex items-center gap-6 min-w-0 overflow-x-auto">
+          <h1 className="text-[19px] font-semibold tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0 pb-2">
+            今日
           </h1>
-          <nav aria-label="Today 二级分类" className="flex items-center gap-1">
+          <nav aria-label="今日分类" className="flex items-center gap-5">
             {CATEGORY_TABS.map((t) => {
               const active = categoryTab === t.id;
               const stats = tabCounts[t.id];
@@ -135,16 +132,18 @@ export function TodayPage() {
                   key={t.id}
                   type="button"
                   onClick={() => setCategoryTab(t.id)}
-                  className={`px-2.5 py-1 rounded-sm text-[12px] whitespace-nowrap shrink-0 flex items-center gap-1.5 border-b-2 transition-colors cursor-pointer ${
+                  className={`relative pb-2.5 text-[12.5px] whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
                     active
-                      ? 'border-[var(--accent)] text-[var(--accent)] font-semibold bg-[var(--accent-subtle)]/35'
-                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/40'
+                      ? 'text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <span>{t.label}</span>
-                  <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">{stats.total}</span>
                   {stats.unread > 0 && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title={`${stats.unread} 条未读`} />
+                    <span className="w-1 h-1 rounded-full bg-[var(--accent)] opacity-80" title={`${stats.unread} 条未读`} />
+                  )}
+                  {active && (
+                    <span className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[var(--text-primary)]" />
                   )}
                 </button>
               );
@@ -152,22 +151,21 @@ export function TodayPage() {
           </nav>
         </div>
 
-        <span className="text-[10.5px] text-[var(--text-muted)] hidden xl:inline whitespace-nowrap">
-          热力图发现 · 表格比较 · 详情解释 · IRR决策
+        <span className="text-[11px] text-[var(--text-muted)] pb-2 whitespace-nowrap hidden sm:inline">
+          近24小时
         </span>
       </div>
 
-      {/* Row 3 (Ultra-Compact Single Filter Bar): Market/Scope + Sector + Type + Flags + Status */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-1.5">
-
-          {/* Scope: 全市场 / 我的持仓 / 自选股 */}
-          <div className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
+      {/* Row 2: Borderless Quiet Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3 text-[12px]">
+        <div className="flex flex-wrap items-center gap-4">
+          {/* Scope */}
+          <div className="flex items-center gap-3">
             {(
               [
                 ['ALL', '全市场'],
-                ['holding', '我的持仓'],
-                ['watchlist', '自选股'],
+                ['holding', '持仓'],
+                ['watchlist', '自选'],
               ] as const
             ).map(([k, lbl]) => {
               const active =
@@ -179,10 +177,10 @@ export function TodayPage() {
                   key={k}
                   type="button"
                   onClick={() => setTodayScope(k === 'ALL' ? market : k)}
-                  className={`px-2 py-0.5 rounded-sm cursor-pointer whitespace-nowrap ${
+                  className={`cursor-pointer whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] font-medium border border-[var(--border-strong)]'
-                      : 'text-[var(--text-secondary)] border border-transparent'
+                      ? 'text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {lbl}
@@ -191,23 +189,22 @@ export function TodayPage() {
             })}
           </div>
 
-          {/* Market quick sync chip if filtered */}
           {market !== 'ALL' && (
             <button
               type="button"
               onClick={() => setMarket('ALL')}
-              className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)] cursor-pointer"
+              className="text-[11.5px] text-[var(--accent)] cursor-pointer hover:underline"
             >
               {market === 'CN' ? 'A股' : '美股'} ×
             </button>
           )}
 
-          {/* Sector Filter Dropdown */}
+          {/* Sector lightweight select */}
           <select
             aria-label="行业筛选"
             value={sectorFilter}
             onChange={(e) => setSectorFilter(e.target.value)}
-            className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] cursor-pointer"
+            className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer max-w-[96px] truncate"
           >
             <option value="ALL">全部行业</option>
             {availableSectors.map((sec) => (
@@ -217,12 +214,12 @@ export function TodayPage() {
             ))}
           </select>
 
-          {/* Event Type Filter Dropdown */}
+          {/* Event Type lightweight select */}
           <select
             aria-label="事件类型筛选"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as TodaySourceType | 'ALL')}
-            className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] cursor-pointer"
+            className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer pr-1"
           >
             <option value="ALL">全部类型</option>
             {(Object.keys(SOURCE_LABELS) as TodaySourceType[]).map((st) => (
@@ -232,86 +229,85 @@ export function TodayPage() {
             ))}
           </select>
 
-          {/* Only Major / Only Unread */}
           <button
             type="button"
             aria-pressed={todayOnlyMajor}
             onClick={() => setTodayOnlyMajor(!todayOnlyMajor)}
-            className={`px-2 py-0.5 rounded border cursor-pointer whitespace-nowrap ${
+            className={`cursor-pointer whitespace-nowrap transition-colors ${
               todayOnlyMajor
-                ? 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[var(--accent)]/50 font-medium'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                ? 'text-[var(--accent)] font-medium'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
-            仅重要
+            重要
           </button>
           <button
             type="button"
             aria-pressed={todayOnlyUnread}
             onClick={() => setTodayOnlyUnread(!todayOnlyUnread)}
-            className={`px-2 py-0.5 rounded border cursor-pointer whitespace-nowrap ${
+            className={`cursor-pointer whitespace-nowrap transition-colors ${
               todayOnlyUnread
-                ? 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[var(--accent)]/50 font-medium'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                ? 'text-[var(--accent)] font-medium'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
-            仅未读
+            未读
           </button>
         </div>
 
-        {/* Right: Mark Read + Honest Data Status */}
-        <div className="flex items-center gap-2 text-[var(--text-secondary)] shrink-0">
+        {/* Right: Quiet Actions & Honest Mock Status */}
+        <div className="flex items-center gap-3 text-[11.5px] text-[var(--text-muted)] shrink-0">
           <button
             type="button"
             onClick={() => markEventsRead(sharedFilteredEvents.map((e) => e.id))}
-            title="将当前筛选事件标为已读"
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border-subtle)] hover:border-[var(--border-strong)] cursor-pointer"
+            title="全部标为已读"
+            aria-label="全部标为已读"
+            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-colors"
           >
-            <CheckCheck className="w-3 h-3" />
+            <CheckCheck className="w-3.5 h-3.5" />
           </button>
 
           <div className="relative">
             <button
               type="button"
               onClick={() => setShowSources((v) => !v)}
-              className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--border-strong)] text-[10.5px] cursor-pointer whitespace-nowrap"
+              className="hover:text-[var(--text-primary)] cursor-pointer whitespace-nowrap transition-colors"
             >
-              数据源 · Mock
+              Mock
             </button>
             {showSources && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setShowSources(false)} />
                 <div
                   role="dialog"
-                  aria-label="数据源状态说明"
-                  className="absolute right-0 top-7 w-[310px] terminal-elevated p-2.5 z-40 space-y-1.5"
+                  aria-label="数据源状态"
+                  className="absolute right-0 top-7 w-[290px] terminal-elevated p-3 z-40 space-y-2"
                   style={{ boxShadow: 'var(--shadow-popover)' }}
                 >
-                  <div className="text-[11px] font-semibold text-[var(--text-primary)] pb-1 border-b border-[var(--border-subtle)]">
-                    数据源更新与延迟状态
+                  <div className="text-[11.5px] font-medium text-[var(--text-primary)]">
+                    数据源状态
                   </div>
-                  {TODAY_DATA_SOURCES.map((ds) => (
-                    <div key={ds.id} className="flex items-start justify-between gap-2 text-[10.5px]">
-                      <div className="min-w-0">
-                        <span className="font-medium text-[var(--text-primary)]">{ds.label}</span>
-                        <p className="text-[var(--text-muted)] truncate">{ds.detail}</p>
+                  <div className="space-y-1.5">
+                    {TODAY_DATA_SOURCES.map((ds) => (
+                      <div key={ds.id} className="flex items-start justify-between gap-2 text-[11px]">
+                        <div className="min-w-0">
+                          <span className="text-[var(--text-primary)]">{ds.label}</span>
+                          <p className="text-[10.5px] text-[var(--text-muted)] truncate">{ds.detail}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 ${
+                            ds.status === 'ok_mock'
+                              ? 'text-[var(--sig-green)]'
+                              : ds.status === 'delayed'
+                                ? 'text-[var(--sig-warn)]'
+                                : 'text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {ds.statusText}
+                        </span>
                       </div>
-                      <span
-                        className={`shrink-0 font-medium ${
-                          ds.status === 'ok_mock'
-                            ? 'text-[var(--sig-green)]'
-                            : ds.status === 'delayed'
-                              ? 'text-[var(--sig-warn)]'
-                              : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        {ds.statusText}
-                      </span>
-                    </div>
-                  ))}
-                  <p className="text-[10px] text-[var(--text-muted)] pt-1 border-t border-[var(--border-subtle)]">
-                    无新增时保持空白，绝不以历史旧数据充数。
-                  </p>
+                    ))}
+                  </div>
                 </div>
               </>
             )}
@@ -319,7 +315,7 @@ export function TodayPage() {
         </div>
       </div>
 
-      {/* Main Content: Shared Data across Heatmap View (▦) & Table View (☰) */}
+      {/* Main Content */}
       {isHeatmap ? (
         <TodaySectorHeatmap
           events={sharedFilteredEvents}

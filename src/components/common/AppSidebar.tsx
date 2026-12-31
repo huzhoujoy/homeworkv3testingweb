@@ -33,7 +33,7 @@ interface UnifiedItem {
 const UNIFIED_NAV: UnifiedItem[] = [
   {
     id: 'today',
-    label: '今日 Today',
+    label: '今日',
     icon: Clock3,
     isActive: (_a, h) => h === 'today',
     onSelect: ({ navigate }) => navigate('today'),
@@ -136,29 +136,26 @@ export function AppSidebar() {
   return (
     <aside
       aria-label="主导航菜单"
-      className={`hidden md:flex flex-col shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] transition-all duration-150 ${
-        collapsed ? 'w-[58px]' : 'w-[208px]'
+      className={`hidden md:flex flex-col shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-canvas)] transition-all duration-150 ${
+        collapsed ? 'w-[54px]' : 'w-[184px]'
       }`}
     >
       {/* Brand mark */}
-      <div className="h-[48px] flex items-center justify-between px-3 border-b border-[var(--border-subtle)] shrink-0">
+      <div className="h-[46px] flex items-center justify-between px-3 shrink-0">
         {!collapsed ? (
           <button
             type="button"
             onClick={() => navigate('today')}
             className="flex items-baseline gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="text-[15px] font-bold tracking-tight text-[var(--text-primary)]">HomeworkV2</span>
-            {viewMode === 'pulse' && activeRoute !== 'today' && (
-              <span className="text-[10px] font-medium text-[var(--accent)]">热点</span>
-            )}
+            <span className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)]">HomeworkV2</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={() => navigate('today')}
-            className="mx-auto text-[14px] font-bold text-[var(--accent)] cursor-pointer"
-            aria-label="HomeworkV2 今日首页"
+            className="mx-auto text-[13px] font-semibold text-[var(--text-primary)] cursor-pointer"
+            aria-label="HomeworkV2 今日"
           >
             HV
           </button>
@@ -167,16 +164,16 @@ export function AppSidebar() {
           type="button"
           onClick={toggleSidebar}
           aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}
-          className={`p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer ${
+          className={`p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/70 cursor-pointer ${
             collapsed ? 'hidden' : ''
           }`}
         >
-          <ChevronLeft className="w-4 h-4" />
+          <ChevronLeft className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Unified 7+1 Primary Nav */}
-      <nav className="flex-1 py-2.5 px-2 flex flex-col gap-0.5 overflow-y-auto">
+      {/* Unified Primary Nav */}
+      <nav className="flex-1 py-2 px-2 flex flex-col gap-0.5 overflow-y-auto">
         {UNIFIED_NAV.map((item) => {
           const Icon = item.icon;
           const isActive = item.isActive(activeRoute, highlightRoute, viewMode, pulseTab);
@@ -186,23 +183,23 @@ export function AppSidebar() {
               type="button"
               onClick={() => item.onSelect({ navigate, setViewMode, setPulseTab })}
               title={collapsed ? item.label : undefined}
-              className={`group flex items-center gap-2.5 rounded px-2.5 py-2 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
-                  ? 'bg-[var(--accent-subtle)] text-[var(--accent)] font-medium'
-                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]/60 hover:text-[var(--text-primary)]'
               }`}
             >
-              <Icon className="w-[16px] h-[16px] shrink-0" />
+              <Icon className={`w-[15px] h-[15px] shrink-0 ${isActive ? 'text-[var(--accent)]' : 'opacity-75'}`} />
               {!collapsed && <span className="text-[13px] truncate">{item.label}</span>}
             </button>
           );
         })}
 
-        {/* Compact secondary access to full Data View research tables */}
+        {/* Quiet secondary access to full research tables */}
         {!collapsed && (
-          <div className="mt-4 pt-3 border-t border-[var(--border-subtle)] space-y-0.5">
-            <div className="px-2.5 pb-1 text-[10px] font-medium text-[var(--text-muted)] tracking-wider">
-              深度研究表（数据模式）
+          <div className="mt-6 space-y-0.5">
+            <div className="px-2.5 pb-1 text-[10.5px] text-[var(--text-muted)]">
+              深度研究
             </div>
             {DATA_RESEARCH_LINKS.map((link) => {
               const Icon = link.icon;
@@ -215,13 +212,13 @@ export function AppSidebar() {
                     setViewMode('data');
                     navigate(link.id);
                   }}
-                  className={`w-full flex items-center gap-2 rounded px-2.5 py-1.5 text-left text-[12px] transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition-colors whitespace-nowrap cursor-pointer ${
                     isActive
-                      ? 'bg-[var(--accent-subtle)]/70 text-[var(--accent)] font-medium'
-                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+                      ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]/60 hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <Icon className="w-[13.5px] h-[13.5px] shrink-0" />
+                  <Icon className="w-[13px] h-[13px] shrink-0 opacity-70" />
                   <span className="truncate">{link.label}</span>
                 </button>
               );
@@ -237,27 +234,27 @@ export function AppSidebar() {
             type="button"
             onClick={toggleSidebar}
             aria-label="展开侧边栏"
-            className="w-full flex items-center justify-center p-2 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+            className="w-full flex items-center justify-center p-2 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/60 cursor-pointer"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Bottom Settings (8th primary nav item) */}
-      <div className="p-2 border-t border-[var(--border-subtle)] shrink-0">
+      {/* Bottom Settings */}
+      <div className="p-2 shrink-0">
         <button
           type="button"
           onClick={() => navigate('settings')}
-          title={collapsed ? '系统管理' : undefined}
-          className={`w-full flex items-center gap-2.5 rounded px-2.5 py-2 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          title={collapsed ? '设置' : undefined}
+          className={`w-full flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             highlightRoute === 'settings'
-              ? 'bg-[var(--accent-subtle)] text-[var(--accent)] font-medium'
-              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
+              ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
+              : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]/60 hover:text-[var(--text-primary)]'
           }`}
         >
-          <Settings className="w-[16px] h-[16px] shrink-0" />
-          {!collapsed && <span className="text-[13px]">系统管理</span>}
+          <Settings className="w-[15px] h-[15px] shrink-0 opacity-75" />
+          {!collapsed && <span className="text-[12.5px]">设置</span>}
         </button>
       </div>
     </aside>

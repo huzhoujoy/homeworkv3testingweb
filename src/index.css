@@ -2,51 +2,51 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-canvas: #F3F5F8;
+  --bg-canvas: #F5F6F8;
   --bg-panel: #FFFFFF;
-  --bg-elevated: #F8FAFC;
-  --bg-hover: #EDF1F6;
+  --bg-elevated: #F0F2F5;
+  --bg-hover: #E9ECEF;
   --bg-row-alt: #FAFBFD;
-  --border-subtle: #E2E7EE;
-  --border-strong: #CBD4DF;
-  --text-primary: #0F172A;
-  --text-secondary: #526071;
-  --text-muted: #768496;
-  --accent: #1D63DC;
-  --accent-subtle: rgba(29, 99, 220, 0.10);
-  --sig-green: #0F936C;
-  --sig-green-bg: rgba(15, 147, 108, 0.10);
-  --sig-red: #D1434B;
-  --sig-red-bg: rgba(209, 67, 75, 0.10);
-  --sig-warn: #B87A14;
-  --sig-warn-bg: rgba(184, 122, 20, 0.11);
-  --sig-info: #1D63DC;
-  --sig-info-bg: rgba(29, 99, 220, 0.10);
-  --shadow-popover: 0 12px 32px rgba(15, 23, 42, 0.12);
+  --border-subtle: rgba(15, 23, 42, 0.06);
+  --border-strong: rgba(15, 23, 42, 0.13);
+  --text-primary: #111827;
+  --text-secondary: #5B6472;
+  --text-muted: #8A94A3;
+  --accent: #2563EB;
+  --accent-subtle: rgba(37, 99, 235, 0.09);
+  --sig-green: #0E9F6E;
+  --sig-green-bg: rgba(14, 159, 110, 0.09);
+  --sig-red: #DC3C45;
+  --sig-red-bg: rgba(220, 60, 69, 0.09);
+  --sig-warn: #B7791F;
+  --sig-warn-bg: rgba(183, 121, 31, 0.10);
+  --sig-info: #2563EB;
+  --sig-info-bg: rgba(37, 99, 235, 0.09);
+  --shadow-popover: 0 10px 30px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
 .dark {
-  --bg-canvas: #0B0F14;
-  --bg-panel: #11161D;
-  --bg-elevated: #171D26;
-  --bg-hover: #1C2430;
-  --bg-row-alt: #0E1319;
-  --border-subtle: #252D38;
-  --border-strong: #323D4B;
-  --text-primary: #E6EDF3;
-  --text-secondary: #8B98A9;
-  --text-muted: #657283;
-  --accent: #579DFF;
-  --accent-subtle: rgba(87, 157, 255, 0.14);
-  --sig-green: #32B890;
-  --sig-green-bg: rgba(50, 184, 144, 0.13);
-  --sig-red: #E36B72;
-  --sig-red-bg: rgba(227, 107, 114, 0.13);
-  --sig-warn: #D7A54A;
-  --sig-warn-bg: rgba(215, 165, 74, 0.14);
-  --sig-info: #579DFF;
-  --sig-info-bg: rgba(87, 157, 255, 0.14);
-  --shadow-popover: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --bg-canvas: #0D1014;
+  --bg-panel: #13171D;
+  --bg-elevated: #1A1F27;
+  --bg-hover: #212731;
+  --bg-row-alt: #101419;
+  --border-subtle: rgba(230, 237, 243, 0.065);
+  --border-strong: rgba(230, 237, 243, 0.14);
+  --text-primary: #E5E9F0;
+  --text-secondary: #8C96A5;
+  --text-muted: #5F6A7A;
+  --accent: #60A5FA;
+  --accent-subtle: rgba(96, 165, 250, 0.12);
+  --sig-green: #2EB88A;
+  --sig-green-bg: rgba(46, 184, 138, 0.11);
+  --sig-red: #E0636B;
+  --sig-red-bg: rgba(224, 99, 107, 0.11);
+  --sig-warn: #D9A441;
+  --sig-warn-bg: rgba(217, 164, 65, 0.12);
+  --sig-info: #60A5FA;
+  --sig-info-bg: rgba(96, 165, 250, 0.12);
+  --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 @layer base {
@@ -54,7 +54,7 @@
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    font-family: "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -71,33 +71,32 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Subtle institutional scrollbars */
+  /* Quiet minimal scrollbars */
   ::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
     background: var(--border-strong);
-    border-radius: 4px;
+    border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted);
   }
 }
 
+/* Borderless quiet surfaces — separation via tonal shift & whitespace instead of box outlines */
 .terminal-panel {
   background-color: var(--bg-panel);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .terminal-elevated {
   background-color: var(--bg-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .text-balance {

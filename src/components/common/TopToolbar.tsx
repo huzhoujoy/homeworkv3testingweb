@@ -27,7 +27,7 @@ export function MarketSwitcher() {
     <div
       role="group"
       aria-label="市场切换"
-      className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shrink-0"
+      className="flex items-center gap-0.5 shrink-0"
     >
       {MARKETS.map((m) => {
         const active = market === m.key;
@@ -37,10 +37,10 @@ export function MarketSwitcher() {
             type="button"
             aria-pressed={active}
             onClick={() => setMarket(m.key)}
-            className={`px-2.5 py-1 text-[12px] font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-2 py-1 text-[12px] rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               active
-                ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+                ? 'bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
             {m.label}
@@ -59,32 +59,32 @@ export function ViewModeSwitcher() {
     <div
       role="group"
       aria-label="视图模式切换"
-      className="flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shrink-0"
+      className="flex items-center p-0.5 rounded-md bg-[var(--bg-elevated)] shrink-0"
     >
       <button
         type="button"
         aria-pressed={viewMode === 'pulse'}
         onClick={() => setViewMode('pulse')}
-        className={`px-2.5 py-1 text-[11.5px] font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 ${
+        className={`px-2.5 py-1 text-[11.5px] rounded-[5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 ${
           viewMode === 'pulse'
-            ? 'bg-[var(--accent-subtle)] text-[var(--accent)] border border-[var(--accent)]/40'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+            ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] font-medium'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
         }`}
       >
-        <span aria-hidden="true" className="text-[11px] leading-none">▦</span>
+        <span aria-hidden="true" className="text-[11px] leading-none opacity-80">▦</span>
         <span>热力图</span>
       </button>
       <button
         type="button"
         aria-pressed={viewMode === 'data'}
         onClick={() => setViewMode('data')}
-        className={`px-2.5 py-1 text-[11.5px] font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 ${
+        className={`px-2.5 py-1 text-[11.5px] rounded-[5px] transition-colors whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 ${
           viewMode === 'data'
-            ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] border border-[var(--border-strong)]'
-            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-transparent'
+            ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] font-medium'
+            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
         }`}
       >
-        <span aria-hidden="true" className="text-[11px] leading-none">☰</span>
+        <span aria-hidden="true" className="text-[11px] leading-none opacity-80">☰</span>
         <span>表格</span>
       </button>
     </div>
@@ -111,9 +111,9 @@ export function TopToolbar() {
   const highAlertCount = alerts.filter((a) => a.severity === 'high').length;
 
   return (
-    <header className="h-[48px] px-3 lg:px-4 flex items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] shrink-0 z-20">
+    <header className="h-[46px] px-4 flex items-center justify-between gap-3 bg-[var(--bg-canvas)] shrink-0 z-20">
       {/* Left group: view mode + market switch + search + date */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-3 min-w-0">
         <ViewModeSwitcher />
         <MarketSwitcher />
 
@@ -121,26 +121,24 @@ export function TopToolbar() {
           type="button"
           onClick={() => setSearchOpen(true)}
           aria-label="搜索股票代码或名称"
-          className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors text-[12px] w-[140px] lg:w-[200px] shrink-0 cursor-pointer"
+          className="hidden sm:flex items-center gap-2 px-2.5 py-1 rounded-md bg-[var(--bg-elevated)]/80 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors text-[12px] w-[140px] lg:w-[190px] shrink-0 cursor-pointer"
         >
-          <Search className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">搜索代码 / 名称</span>
-          <span className="ml-auto hidden lg:inline font-mono-num text-[10px] text-[var(--text-muted)]">⌘K</span>
+          <Search className="w-3.5 h-3.5 shrink-0 opacity-75" />
+          <span className="truncate">搜索</span>
+          <span className="ml-auto hidden lg:inline font-mono-num text-[10px] opacity-65">⌘K</span>
         </button>
 
-        <div className="hidden xl:flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0 pl-1">
-          <span className="font-mono-num">{dataService.lastSyncDate}</span>
-          <span aria-hidden="true">·</span>
-          <span>演示数据</span>
-        </div>
+        <span className="hidden xl:inline font-mono-num text-[11px] text-[var(--text-muted)] whitespace-nowrap shrink-0">
+          {dataService.lastSyncDate} · Mock
+        </span>
       </div>
 
       {/* Right group: window switch + quick entries + alerts + theme */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <div
           role="group"
           aria-label="时间窗口"
-          className="hidden sm:flex items-center p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]"
+          className="hidden sm:flex items-center gap-0.5 mr-2"
         >
           {WINDOWS.map((w) => {
             const active = timeWindow === w;
@@ -150,10 +148,10 @@ export function TopToolbar() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setTimeWindow(w)}
-                className={`px-2 py-0.5 font-mono-num text-[11px] font-medium rounded-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-1.5 py-0.5 font-mono-num text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-[var(--accent-subtle)] text-[var(--accent)]'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'text-[var(--accent)] font-medium bg-[var(--accent-subtle)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {w}
