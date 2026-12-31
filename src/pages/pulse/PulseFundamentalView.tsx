@@ -10,6 +10,7 @@ import {
 import type { PulseSnapshot } from '../../types/investment';
 import { getFreshnessTier, getPulseColor } from '../../utils/pulse';
 import { EChartBox, getChartPalette } from '../../components/common/EChartBox';
+import { QuarterlyCapexChart } from '../../components/charts/QuarterlyCapexChart';
 
 interface PulseFundamentalViewProps {
   snapshot: PulseSnapshot;
@@ -321,6 +322,9 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
           }}
         />
       </section>
+
+      {/* P0: Quarterly CapEx Change Bubble Chart (reuses layout, filters & drill-down) */}
+      <QuarterlyCapexChart />
 
       {/* P0: Supply Chain Propagation Graph */}
       <section className="terminal-panel p-3.5">
