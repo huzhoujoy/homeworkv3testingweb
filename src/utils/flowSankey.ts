@@ -1091,12 +1091,13 @@ export function layoutSankey3Col(
 ): SankeyLayoutResult {
   const safeW = Math.max(460, width);
   const safeH = Math.max(260, height);
-  const nodeWidth = 10;
-  const padLeft = Math.min(148, Math.max(110, safeW * 0.165));
-  const padRight = Math.min(138, Math.max(106, safeW * 0.155));
+  // 实体节点为矩形卡片：内置文字 + 底部流入/流出占比条
+  const nodeWidth = 124;
+  const padLeft = 14;
+  const padRight = 14;
   const padTop = 26;
   const padBottom = 18;
-  const nodeGap = 11;
+  const nodeGap = 9;
   const missingBandH = 4;
   const minPosBandH = 2;
 
@@ -1160,18 +1161,20 @@ export function layoutSankey3Col(
     const list = colNodes[c];
     if (list.length === 0) continue;
 
-    // Raw desired height per node
+    // Raw desired height per node（下限给文字 + 占比条留位置）
+    const minNodeH = Math.min(36, Math.max(16, ((availH - Math.max(0, list.length - 1) * nodeGap) / list.length) * 0.92));
     const heights = list.map((n) => {
       const valH = nodeRawSum(n.id) * globalScale;
       const missH = nodeMissReserve(n.id);
-      return Math.max(16, valH + missH);
+      return Math.max(minNodeH, valH + missH);
     });
     const totalH = heights.reduce((a, h) => a + h, 0) + Math.max(0, list.length - 1) * nodeGap;
 
     // Compress gently only if min-height padding overflows availH
     const compress = totalH > availH ? availH / totalH : 1;
     const adjGap = nodeGap * compress;
-    const finalHeights = heights.map((h) => Math.max(14, h * compress));
+    const floorH = Math.min(minNodeH, Math.max(12, (availH - Math.max(0, list.length - 1) * adjGap) / list.length));
+    const finalHeights = heights.map((h) => Math.max(floorH, h * compress));
     const finalTotal = finalHeights.reduce((a, h) => a + h, 0) + Math.max(0, list.length - 1) * adjGap;
 
     let y = padTop + (availH - finalTotal) * 0.5;

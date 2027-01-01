@@ -23,6 +23,18 @@ interface InteractiveFlowSankeyProps {
   missingLegend?: string;
 }
 
+function fitLabel(text: string, maxW: number, fontSize: number): string {
+  let w = 0;
+  let out = '';
+  for (const ch of text) {
+    const cw = ch.charCodeAt(0) > 127 ? fontSize : fontSize * 0.56;
+    if (w + cw > maxW) return out + '…';
+    w += cw;
+    out += ch;
+  }
+  return out;
+}
+
 type HoverState =
   | { kind: 'link'; link: LayoutLink; x: number; y: number }
   | { kind: 'node'; node: LayoutNode; x: number; y: number }
@@ -129,6 +141,21 @@ export function InteractiveFlowSankey({
     return ns;
   }, [activeChains, layout.links, hover, selectedNodeId]);
 
+  // 每个实体节点：红（流入）/ 绿（流出）/ 灰（缺失）的占比条数据
+  const nodeFlowSplit = useMemo(() => {
+    const m = new Map<string, { inflow: number; outflow: number; missing: number }>();
+    for (const l of layout.links) {
+      for (const id of [l.sourceId, l.targetId]) {
+        const rec = m.get(id) ?? { inflow: 0, outflow: 0, missing: 0 };
+        if (l.direction === 'inflow') rec.inflow += l.value;
+        else if (l.direction === 'outflow') rec.outflow += l.value;
+        else rec.missing += 1;
+        m.set(id, rec);
+      }
+    }
+    return m;
+  }, [layout.links]);
+
   const isLinkActive = (l: LayoutLink) => {
     if (!activeChains) return true;
     return l.chainIds.some((c) => activeChains.has(c));
@@ -205,11 +232,14 @@ export function InteractiveFlowSankey({
             </span>
           )}
         </div>
-        {model.periodInfo && (
-          <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">
-            {model.periodInfo}
-          </span>
-        )}
+        <div className="flex items-center gap-3">
+          <span className="text-[10.5px] text-[var(--text-muted)]">节点底栏：流入 / 流出占比</span>
+          {model.periodInfo && (
+            <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">
+              {model.periodInfo}
+            </span>
+          )}
+        </div>
       </div>
 
       <svg
@@ -306,22 +336,38 @@ export function InteractiveFlowSankey({
           ))}
         </g>
 
-        {/* Layer 3: Neutral nodes + sharp haloed labels */}
+        {/* Layer 3: 矩形实体卡（内置名称 + 底部流入/流出占比条） */}
         <g>
           {layout.nodes.map((n) => {
             const isSel = selectedNodeId === n.id;
             const isHov = hover?.kind === 'node' && hover.node.id === n.id;
             const dim = activeNodeIds !== null && !activeNodeIds.has(n.id);
             const clickable = Boolean(n.symbol) || Boolean(onSelectNode);
-
-            const labelX =
-              n.col === 0
-                ? n.x - 8
-                : n.col === 1
-                  ? n.x + n.w * 0.5
-                  : n.x + n.w + 8;
-            const labelAnchor = n.col === 0 ? 'end' : n.col === 1 ? 'middle' : 'start';
-            const labelY = n.col === 1 ? n.y + n.h * 0.5 + 3.5 : n.y + n.h * 0.5 + (n.sublabel ? -1 : 3.5);
+            const padX = 8;
+            const label = fitLabel(n.label, n.w - padX * 2, 10.5);
+            const showSub = Boolean(n.sublabel) && n.h >= 44;
+            const barH = 3;
+            const barX = n.x + 3;
+            const barW = n.w - 6;
+            const barY = n.y + n.h - barH - 3;
+            const labelY = showSub
+              ? n.y + 15
+              : Math.min(n.y + n.h / 2 + 3.5, barY - 2.5);
+            const split = nodeFlowSplit.get(n.id);
+            const total = split ? split.inflow + split.outflow : 0;
+            const inflowW = total > 0 && split ? (split.inflow / total) * barW : 0;
+            const outflowW = total > 0 && split ? (split.outflow / total) * barW : 0;
+            const missingW = Math.max(0, barW - inflowW - outflowW);
+            const cardFill = isSel
+              ? isDark ? '#22324A' : '#EFF6FF'
+              : isHov
+                ? isDark ? '#1E2836' : '#F8FAFC'
+                : isDark ? '#171E27' : '#FFFFFF';
+            const cardBorder = isSel
+              ? isDark ? '#60A5FA' : '#2563EB'
+              : isHov
+                ? isDark ? '#64748B' : '#94A3B8'
+                : isDark ? '#2B3644' : '#E2E8F0';
 
             return (
               <g
@@ -341,61 +387,68 @@ export function InteractiveFlowSankey({
                   }
                 }}
               >
-                {/* Wider invisible click/hover pad around node */}
-                <rect
-                  x={n.x - 6}
-                  y={Math.min(n.y - 2, n.y + n.h * 0.5 - 9)}
-                  width={n.w + 12}
-                  height={Math.max(n.h + 4, 18)}
-                  fill="transparent"
-                />
                 <rect
                   x={n.x}
                   y={n.y}
                   width={n.w}
                   height={n.h}
-                  rx={2}
-                  fill={isSel ? colors.nodeSelected : isHov ? colors.nodeHover : colors.nodeFill}
+                  rx={4}
+                  fill={cardFill}
+                  stroke={cardBorder}
+                  strokeWidth={isSel || isHov ? 1.3 : 1}
                 />
-                {n.col === 1 && (() => {
-                  const estW = Array.from(n.label).reduce(
-                    (acc, ch) => acc + (ch.charCodeAt(0) > 127 ? 11.4 : 6.4),
-                    0,
-                  ) + 12;
-                  return (
-                    <rect
-                      x={labelX - estW * 0.5}
-                      y={labelY - 10.5}
-                      width={estW}
-                      height={15}
-                      rx={3}
-                      fill={isDark ? 'rgba(19, 23, 29, 0.78)' : 'rgba(255, 255, 255, 0.88)'}
-                      className="pointer-events-none"
-                    />
-                  );
-                })()}
                 <text
-                  x={labelX}
+                  x={n.x + padX}
                   y={labelY}
-                  textAnchor={labelAnchor}
-                  fontSize={11}
-                  fontWeight={isSel || isHov || n.col === 2 ? 500 : 400}
+                  textAnchor="start"
+                  fontSize={10.5}
+                  fontWeight={isSel || isHov || n.col === 2 ? 600 : 500}
                   fill={colors.text}
                   className={n.symbol ? 'hover:underline' : ''}
                 >
-                  {n.label}
+                  {label}
                 </text>
-                {n.sublabel && n.col !== 1 && (
+                {showSub && n.sublabel && (
                   <text
-                    x={labelX}
-                    y={n.y + n.h * 0.5 + 11.5}
-                    textAnchor={labelAnchor}
+                    x={n.x + padX}
+                    y={n.y + 27}
+                    textAnchor="start"
                     fontSize={9.5}
                     fill={colors.textSub}
                     className="font-mono-num"
                   >
-                    {n.sublabel}
+                    {fitLabel(n.sublabel, n.w - padX * 2, 9.5)}
                   </text>
+                )}
+
+                {/* 底部：流入(红) / 流出(绿) 占比条 */}
+                {total > 0 && (
+                  <g>
+                    <title>{`${n.label}：流入 ${model.valueFormatter(split!.inflow)} ｜ 流出 ${model.valueFormatter(split!.outflow)}`}</title>
+                    <rect x={barX} y={barY} width={barW} height={barH} rx={1.5} fill={isDark ? '#0E141B' : '#EEF2F6'} />
+                    {inflowW > 0.2 && (
+                      <rect x={barX} y={barY} width={inflowW} height={barH} rx={1.5} fill={getDirColor('inflow')} />
+                    )}
+                    {outflowW > 0.2 && (
+                      <rect
+                        x={barX + inflowW}
+                        y={barY}
+                        width={outflowW}
+                        height={barH}
+                        fill={getDirColor('outflow')}
+                      />
+                    )}
+                    {missingW > 0.2 && (
+                      <rect
+                        x={barX + inflowW + outflowW}
+                        y={barY}
+                        width={missingW}
+                        height={barH}
+                        fill={colors.missing}
+                        opacity={0.7}
+                      />
+                    )}
+                  </g>
                 )}
               </g>
             );
