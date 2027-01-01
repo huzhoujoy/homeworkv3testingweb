@@ -12,6 +12,7 @@ import type {
 } from '../types/clusters';
 import type { PortfolioHolding, StockMarket, StockRecord } from '../types/investment';
 import { DEFAULT_MAX_CLUSTER_CAP_PCT } from '../utils/clusterQuant';
+import { STYLE_ORDER, type StyleCategory } from '../utils/styleAllocation';
 
 interface ClusterBlueprint {
   clusterId: string;
@@ -548,5 +549,74 @@ export async function fetchLiveMacroClusters(
     points: Array.isArray(data.points) ? data.points : [],
     driftItems: Array.isArray(data.driftItems) ? data.driftItems : [],
     dataOrigin: 'live_api',
+  };
+}
+
+export interface StyleAllocationSnapshot {
+  market: StockMarket;
+  /** 各风格主线的原始权重（占组合口径，未归一化） */
+  rawPct: Record<StyleCategory, number>;
+  /** 归一化到 100% 的实盘风格配比（永远满仓口径） */
+  normalizedPct: Record<StyleCategory, number>;
+  /** 该市场视角下已归类到风格簇的股票仓位合计（占组合口径） */
+  classifiedWeightPct: number;
+}
+
+function normalizeStyleWeightsToHundred(
+  raw: Record<StyleCategory, number>,
+  total: number,
+): Record<StyleCategory, number> {
+  const out = { OFFENSIVE: 0, COMMODITY: 0, ADVANCED: 0, DEFENSIVE: 0 } as Record<StyleCategory, number>;
+  if (total <= 0) return out;
+
+  // 保留 1 位小数后用最大余数法补齐，保证合计恰好 100.0
+  const floored = STYLE_ORDER.map((key) => {
+    const scaled = (raw[key] / total) * 100;
+    const scaledTimesTen = scaled * 10;
+    const base = Math.floor(scaledTimesTen);
+    return { key, base, remainder: scaledTimesTen - base };
+  });
+  const baseSum = floored.reduce((acc, f) => acc + f.base, 0);
+  let residual = Math.round(1000 - baseSum);
+  const byRemainder = [...floored].sort((a, b) => b.remainder - a.remainder);
+  for (let i = 0; i < byRemainder.length && residual > 0; i++) {
+    byRemainder[i].base += 1;
+    residual -= 1;
+  }
+  for (const f of floored) {
+    out[f.key] = f.base / 10;
+  }
+  return out;
+}
+
+/**
+ * 实盘风格配比：把当前市场视角下的股票持仓按风格簇（进攻 / 商品受益 / 类现金 / 防御）
+ * 归并，并归一化到 100%（股票永远满仓口径）。数据来源与「聚类与风控」同一套蓝图。
+ */
+export function computeStyleAllocation(market: StockMarket): StyleAllocationSnapshot {
+  const blueprints = market === 'US' ? US_BLUEPRINTS : CN_BLUEPRINTS;
+  const holdings = dataService.getPortfolioHoldings(market);
+  const holdingMap = new Map(holdings.map((h) => [h.symbol, h]));
+
+  const raw = { OFFENSIVE: 0, COMMODITY: 0, ADVANCED: 0, DEFENSIVE: 0 } as Record<StyleCategory, number>;
+  for (const bp of blueprints) {
+    for (const sym of bp.symbols) {
+      const h = holdingMap.get(sym);
+      if (h) {
+        raw[bp.dominantCategory] += h.currentWeightPct;
+      }
+    }
+  }
+  const total = STYLE_ORDER.reduce((acc, key) => acc + raw[key], 0);
+  const rawPct = {} as Record<StyleCategory, number>;
+  for (const key of STYLE_ORDER) {
+    rawPct[key] = round1(raw[key]);
+  }
+
+  return {
+    market,
+    rawPct,
+    normalizedPct: normalizeStyleWeightsToHundred(raw, total),
+    classifiedWeightPct: round1(total),
   };
 }

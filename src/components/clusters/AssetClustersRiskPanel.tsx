@@ -39,10 +39,13 @@ const MODE_OPTIONS: { key: ClusterMode; label: string }[] = [
 
 interface AssetClustersRiskPanelProps {
   onJumpToAllocation?: () => void;
+  /** 嵌入其他面板（如组合页签）时去掉外层卡片内边距与圆角载体 */
+  embedded?: boolean;
 }
 
 export function AssetClustersRiskPanel({
   onJumpToAllocation,
+  embedded = false,
 }: AssetClustersRiskPanelProps) {
   const storeMarket = useAppStore((s) => s.market);
   const market: StockMarket = storeMarket === 'CN' ? 'CN' : 'US';
@@ -251,16 +254,13 @@ export function AssetClustersRiskPanel({
   return (
     <section
       aria-label="资产聚类与风控分析"
-      className="terminal-panel px-4 py-3.5 space-y-3"
+      className={embedded ? 'space-y-3' : 'terminal-panel px-4 py-3.5 space-y-3'}
     >
       {/* Header Row: Title, Mode Switch & Honest Data Origin Note */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 min-w-0">
-          <h2 className="text-[14.5px] font-semibold text-[var(--text-primary)] tracking-tight">
-            资产聚类与风控分析
-          </h2>
-          <span className="text-[11.5px] text-[var(--text-muted)]">
-            {market === 'US' ? '美股' : 'A股'} · 组合风险集中度、隐性抱团与风格漂移诊断
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[10.5px] text-[var(--text-muted)] px-1.5 py-[1px] rounded bg-[var(--bg-elevated)] whitespace-nowrap">
+            {market === 'US' ? '美股' : 'A股'}
           </span>
         </div>
 
@@ -317,38 +317,21 @@ export function AssetClustersRiskPanel({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-1.5 rounded-md bg-[var(--bg-elevated)]/70 text-[11.5px] text-[var(--text-secondary)]">
           <span className="font-medium text-[var(--text-primary)] shrink-0">择时：</span>
           <span className="whitespace-nowrap">
-            1. 个股放量{' '}
-            <strong className="font-mono-num text-[var(--text-primary)]">
-              ({volumeSignalCount} 只)
-            </strong>
+            放量 <strong className="font-mono-num text-[var(--text-primary)]">{volumeSignalCount}</strong>
           </span>
           <ArrowRight className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
           <span className="whitespace-nowrap">
-            2. 风格漂移{' '}
+            漂移{' '}
             <strong
               className={`font-mono-num ${
                 driftItems.length > 0 ? 'text-[var(--sig-warn)]' : 'text-[var(--text-primary)]'
               }`}
             >
-              ({driftItems.length} 只)
+              {driftItems.length}
             </strong>
           </span>
           <ArrowRight className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
-          <span className="whitespace-nowrap">
-            3. 换仓推演（下方簇级换仓建议与
-            {onJumpToAllocation ? (
-              <button
-                type="button"
-                onClick={onJumpToAllocation}
-                className="text-[var(--accent)] hover:underline cursor-pointer"
-              >
-                凯利风控页
-              </button>
-            ) : (
-              '凯利风控页'
-            )}
-            ）
-          </span>
+          <span className="whitespace-nowrap">换仓推演</span>
         </div>
       )}
 
@@ -404,9 +387,6 @@ export function AssetClustersRiskPanel({
             <h3 className="text-[12.5px] font-semibold text-[var(--text-primary)] font-mono-num">
               聚类风险集中度（单簇上限 {maxCapPct}%）
             </h3>
-            <span className="hidden sm:inline text-[10.5px] text-[var(--text-muted)]">
-              悬停簇名查看特征 · 按资金权重与极端压力风险降序
-            </span>
           </div>
 
           {rows.length === 0 ? (
@@ -415,9 +395,9 @@ export function AssetClustersRiskPanel({
             </div>
           ) : (
             <>
-              {/* Desktop Table (>= md) */}
-              <div className="hidden md:block overflow-visible">
-                <table className="w-full text-[12.5px] border-collapse">
+              {/* Desktop Table (>= md)；窄容器下横向滚动，避免簇名与列被挤压 */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full min-w-[920px] text-[12.5px] border-collapse">
                   <thead className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                     <tr>
                       <th className="py-2 pr-3 text-left font-medium">聚类簇</th>

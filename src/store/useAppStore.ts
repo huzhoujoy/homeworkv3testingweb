@@ -108,7 +108,7 @@ interface AppState {
     | 'eps_up'
     | 'divergence'
     | 'multi_signal';
-  portfolioTab: 'holdings' | 'correlation' | 'allocation' | 'changes';
+  portfolioTab: 'holdings' | 'changes';
 
   // Table filter/sort/scroll preservation
   tableMemory: Record<string, TableStateMemory>;

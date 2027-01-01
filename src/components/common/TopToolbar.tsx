@@ -69,7 +69,7 @@ export function ViewModeSwitcher() {
         }`}
       >
         <span aria-hidden="true" className="text-[11px] leading-none opacity-80">▦</span>
-        <span>热力图</span>
+        <span>图形</span>
       </button>
       <button
         type="button"
