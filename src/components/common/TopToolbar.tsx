@@ -5,19 +5,16 @@ import {
   Search,
   Star,
   Sun,
-  Wallet,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
-import type { MarketType, TimeWindow } from '../../types/investment';
+import { SolarTermHeaderButton } from './SolarTermHeaderButton';
+import type { MarketType } from '../../types/investment';
 
 const MARKETS: { key: MarketType; label: string }[] = [
-  { key: 'ALL', label: '全部' },
   { key: 'US', label: '美股' },
   { key: 'CN', label: 'A股' },
 ];
-
-const WINDOWS: TimeWindow[] = ['1D', '7D', '30D', '90D', '180D', '1Y'];
 
 export function MarketSwitcher() {
   const market = useAppStore((s) => s.market);
@@ -92,8 +89,6 @@ export function ViewModeSwitcher() {
 }
 
 export function TopToolbar() {
-  const timeWindow = useAppStore((s) => s.timeWindow);
-  const setTimeWindow = useAppStore((s) => s.setTimeWindow);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const setSearchOpen = useAppStore((s) => s.setSearchOpen);
@@ -133,33 +128,9 @@ export function TopToolbar() {
         </span>
       </div>
 
-      {/* Right group: window switch + quick entries + alerts + theme */}
+      {/* Right group: solar term + quick entries + alerts + theme */}
       <div className="flex items-center gap-1.5 shrink-0">
-        <div
-          role="group"
-          aria-label="时间窗口"
-          className="hidden sm:flex items-center gap-0.5 mr-2"
-        >
-          {WINDOWS.map((w) => {
-            const active = timeWindow === w;
-            return (
-              <button
-                key={w}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setTimeWindow(w)}
-                className={`px-1.5 py-0.5 font-mono-num text-[11px] rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'text-[var(--accent)] font-medium bg-[var(--accent-subtle)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {w}
-              </button>
-            );
-          })}
-        </div>
-
+        <SolarTermHeaderButton />
         <button
           type="button"
           onClick={() => {
@@ -172,17 +143,6 @@ export function TopToolbar() {
         >
           <Star className="w-3.5 h-3.5" />
           <span className="font-mono-num">{watchlist.length}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigate('portfolio')}
-          title="查看持仓组合"
-          aria-label="我的持仓"
-          className="hidden lg:flex items-center gap-1 px-2 py-1 rounded text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Wallet className="w-3.5 h-3.5" />
-          <span>持仓</span>
         </button>
 
         <button

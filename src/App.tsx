@@ -52,7 +52,8 @@ const MOBILE_PULSE_NAV: { id: PulseTab | 'today'; label: string; icon: typeof Ma
 export default function App() {
   const theme = useAppStore((s) => s.theme);
   const viewMode = useAppStore((s) => s.viewMode);
-  const setViewMode = useAppStore((s) => s.setViewMode);
+  const viewOverride = useAppStore((s) => s.viewOverride);
+  const setViewOverride = useAppStore((s) => s.setViewOverride);
   const pulseTab = useAppStore((s) => s.pulseTab);
   const setPulseTab = useAppStore((s) => s.setPulseTab);
   const activeRoute = useAppStore((s) => s.activeRoute);
@@ -82,18 +83,20 @@ export default function App() {
     if (activeRoute === 'stock-detail') {
       return <StockDetailPage />;
     }
-    if (viewMode === 'pulse') {
+    if (activeRoute === 'market-regime') {
+      return <MarketRegimePage />;
+    }
+    if (activeRoute === 'shareholder-return') {
+      return <ShareholderReturnPage />;
+    }
+    if (viewMode === 'pulse' && viewOverride !== 'data') {
       return <PulseWorkspace />;
     }
     switch (activeRoute) {
       case 'overview':
         return <OverviewPage />;
-      case 'market-regime':
-        return <MarketRegimePage />;
       case 'growth':
         return <GrowthPage />;
-      case 'shareholder-return':
-        return <ShareholderReturnPage />;
       case 'market-pricing':
         return <MarketPricingPage />;
       case 'expected-irr':
@@ -130,10 +133,11 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     if (item.id === 'today') {
+                      setViewOverride(null);
                       navigate('today');
                     } else {
+                      setViewOverride(null);
                       setPulseTab(item.id);
-                      setViewMode('pulse');
                       navigate('overview');
                     }
                   }}

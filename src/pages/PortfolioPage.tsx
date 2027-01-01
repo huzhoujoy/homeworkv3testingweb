@@ -3,15 +3,14 @@ import { AlertTriangle } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import { useAppStore } from '../store/useAppStore';
 import { CorrelationHeatmap } from '../components/charts/CorrelationHeatmap';
+import { AssetClustersRiskPanel } from '../components/clusters/AssetClustersRiskPanel';
 import { EventTimeline } from '../components/common/EventTimeline';
 import { DataFreshness, TabBar, type TabOption } from '../components/common/MetricPrimitives';
 import type { TimeWindow } from '../types/investment';
 import {
-  fmtAbsUSD,
   fmtPct,
   fmtPp,
   fmtPrice,
-  fmtUSD,
   getDirectionColorClass,
 } from '../utils/calculations';
 
@@ -79,13 +78,11 @@ export function PortfolioPage() {
         <DataFreshness updatedAt={`${dataService.lastSyncDate} ${dataService.lastSyncTime}`} />
       </div>
 
+      {/* Top-placed Asset Clustering & Risk Control Analysis */}
+      <AssetClustersRiskPanel onJumpToAllocation={() => setTab('allocation')} />
+
       {/* Compact Portfolio Summary Strip */}
-      <section className="terminal-panel px-4 py-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div>
-          <div className="text-[11px] text-[var(--text-muted)]">总资产规模</div>
-          <div className="font-mono-num text-[18px] font-bold text-[var(--text-primary)]">{fmtAbsUSD(alloc.totalCapitalUSD)}</div>
-          <div className="text-[11px] text-[var(--text-muted)] font-mono-num">主动仓 {fmtAbsUSD(summary.totalEquityUSD)}</div>
-        </div>
+      <section className="terminal-panel px-4 py-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         <div>
           <div className="text-[11px] text-[var(--text-muted)]">主动组合加权 IRR</div>
           <div className="font-mono-num text-[18px] font-bold text-[var(--accent)]">{fmtPct(weightedIRR, 1)}</div>
@@ -133,7 +130,6 @@ export function PortfolioPage() {
                 <thead className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
                   <tr>
                     <th className="py-2 text-left font-medium">股票名称</th>
-                    <th className="py-2 text-right font-medium">持仓市值</th>
                     <th className="py-2 text-right font-medium">当前权重</th>
                     <th className="py-2 text-right font-medium">建议权重</th>
                     <th className="py-2 text-right font-medium">仓位偏差</th>
@@ -170,7 +166,6 @@ export function PortfolioPage() {
                             {h.symbol} · {h.market === 'US' ? '美股' : 'A股'}
                           </div>
                         </td>
-                        <td className="py-2 text-right text-[var(--text-primary)]">{fmtAbsUSD(h.positionValueUSD)}</td>
                         <td className={`py-2 text-right font-semibold ${overCap ? 'text-[var(--sig-red)]' : 'text-[var(--text-primary)]'}`}>
                           {fmtPct(h.currentWeightPct, 1)}
                         </td>
@@ -350,7 +345,7 @@ export function PortfolioPage() {
                       <th className="py-2 text-right font-medium">Quarter Kelly</th>
                       <th className="py-2 text-right font-medium">相关性调整后</th>
                       <th className="py-2 text-right font-medium">当前权重</th>
-                      <th className="py-2 text-right font-medium">应调整金额</th>
+                      <th className="py-2 text-right font-medium">建议调整比例</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)] font-mono-num">
@@ -367,8 +362,8 @@ export function PortfolioPage() {
                           <td className="py-2 text-right text-[var(--text-secondary)]">{fmtPct(h.kellyQuarterPct, 1)}</td>
                           <td className="py-2 text-right font-semibold text-[var(--accent)]">{fmtPct(h.corrAdjustedPct, 1)}</td>
                           <td className="py-2 text-right text-[var(--text-primary)]">{fmtPct(h.currentWeightPct, 1)}</td>
-                          <td className={`py-2 text-right font-medium ${h.rebalanceDeltaUSD < 0 ? 'text-[var(--sig-red)]' : 'text-[var(--sig-green)]'}`}>
-                            {fmtUSD(h.rebalanceDeltaUSD)}
+                          <td className={`py-2 text-right font-medium ${h.targetWeightPct - h.currentWeightPct < 0 ? 'text-[var(--sig-red)]' : 'text-[var(--sig-green)]'}`}>
+                            {fmtPp(h.targetWeightPct - h.currentWeightPct, 1)}
                           </td>
                         </tr>
                       );

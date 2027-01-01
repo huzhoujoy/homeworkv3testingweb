@@ -26,7 +26,6 @@ const CATEGORY_TABS: { id: TodayCategoryTab; label: string }[] = [
 export function TodayPage() {
   const viewMode = useAppStore((s) => s.viewMode); // 'pulse' = 热力图, 'data' = 表格
   const market = useAppStore((s) => s.market);
-  const setMarket = useAppStore((s) => s.setMarket);
   const categoryTab = useAppStore((s) => s.todayCategoryTab);
   const setCategoryTab = useAppStore((s) => s.setTodayCategoryTab);
   const todayOnlyUnread = useAppStore((s) => s.todayOnlyUnread);
@@ -188,16 +187,6 @@ export function TodayPage() {
               );
             })}
           </div>
-
-          {market !== 'ALL' && (
-            <button
-              type="button"
-              onClick={() => setMarket('ALL')}
-              className="text-[11.5px] text-[var(--accent)] cursor-pointer hover:underline"
-            >
-              {market === 'CN' ? 'A股' : '美股'} ×
-            </button>
-          )}
 
           {/* Sector lightweight select */}
           <select

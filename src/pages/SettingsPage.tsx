@@ -91,7 +91,6 @@ export function SettingsPage() {
               onChange={(e) => setMarket(e.target.value as MarketType)}
               className="px-2.5 py-1 text-[12px] rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] cursor-pointer"
             >
-              <option value="ALL">全部市场 (A股 + 美股)</option>
               <option value="US">美股市场</option>
               <option value="CN">A股市场</option>
             </select>

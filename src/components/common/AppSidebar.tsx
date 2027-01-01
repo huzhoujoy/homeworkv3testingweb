@@ -22,32 +22,46 @@ interface UnifiedItem {
   id: string;
   label: string;
   icon: typeof Map;
-  isActive: (activeRoute: NavRoute, highlightRoute: NavRoute, viewMode: 'data' | 'pulse', pulseTab: PulseTab) => boolean;
+  isActive: (
+    highlightRoute: NavRoute,
+    viewMode: 'data' | 'pulse',
+    viewOverride: 'data' | null,
+    pulseTab: PulseTab,
+    pricingTab: string,
+  ) => boolean;
   onSelect: (actions: {
     navigate: (r: NavRoute) => void;
-    setViewMode: (m: 'data' | 'pulse') => void;
+    setViewOverride: (v: 'data' | null) => void;
     setPulseTab: (t: PulseTab) => void;
+    setPricingTab: (t: 'expectations' | 'institutional' | 'insider' | 'sentiment' | 'valuation') => void;
   }) => void;
 }
+
+const isStandaloneRoute = (r: NavRoute) =>
+  r === 'today' || r === 'portfolio' || r === 'settings' || r === 'market-regime' || r === 'shareholder-return';
 
 const UNIFIED_NAV: UnifiedItem[] = [
   {
     id: 'today',
     label: '今日',
     icon: Clock3,
-    isActive: (_a, h) => h === 'today',
-    onSelect: ({ navigate }) => navigate('today'),
+    isActive: (h) => h === 'today',
+    onSelect: ({ navigate, setViewOverride }) => {
+      setViewOverride(null);
+      navigate('today');
+    },
   },
   {
     id: 'panorama',
     label: '全景地图',
     icon: Map,
-    isActive: (_a, h, vm, pt) =>
-      (vm === 'pulse' && h !== 'today' && h !== 'portfolio' && h !== 'settings' && pt === 'overview') ||
-      (vm === 'data' && h === 'overview'),
-    onSelect: ({ navigate, setViewMode, setPulseTab }) => {
+    isActive: (h, vm, vo, pt) =>
+      vo !== 'data' &&
+      ((vm === 'pulse' && !isStandaloneRoute(h) && pt === 'overview') ||
+        (vm === 'data' && h === 'overview')),
+    onSelect: ({ navigate, setViewOverride, setPulseTab }) => {
+      setViewOverride(null);
       setPulseTab('overview');
-      setViewMode('pulse');
       navigate('overview');
     },
   },
@@ -55,12 +69,13 @@ const UNIFIED_NAV: UnifiedItem[] = [
     id: 'fundamental',
     label: '经营变化',
     icon: TrendingUp,
-    isActive: (_a, h, vm, pt) =>
-      (vm === 'pulse' && h !== 'today' && h !== 'portfolio' && h !== 'settings' && pt === 'fundamental') ||
-      (vm === 'data' && h === 'growth'),
-    onSelect: ({ navigate, setViewMode, setPulseTab }) => {
+    isActive: (h, vm, vo, pt) =>
+      vo !== 'data' &&
+      ((vm === 'pulse' && !isStandaloneRoute(h) && pt === 'fundamental') ||
+        (vm === 'data' && h === 'growth')),
+    onSelect: ({ navigate, setViewOverride, setPulseTab }) => {
+      setViewOverride(null);
       setPulseTab('fundamental');
-      setViewMode('pulse');
       navigate('growth');
     },
   },
@@ -68,12 +83,14 @@ const UNIFIED_NAV: UnifiedItem[] = [
     id: 'sentiment',
     label: '市场情绪',
     icon: Radar,
-    isActive: (_a, h, vm, pt) =>
-      (vm === 'pulse' && h !== 'today' && h !== 'portfolio' && h !== 'settings' && pt === 'sentiment') ||
-      (vm === 'data' && h === 'market-pricing'),
-    onSelect: ({ navigate, setViewMode, setPulseTab }) => {
+    isActive: (h, vm, vo, pt, prt) =>
+      vo !== 'data' &&
+      ((vm === 'pulse' && !isStandaloneRoute(h) && pt === 'sentiment') ||
+        (vm === 'data' && h === 'market-pricing' && prt !== 'institutional')),
+    onSelect: ({ navigate, setViewOverride, setPulseTab, setPricingTab }) => {
+      setViewOverride(null);
       setPulseTab('sentiment');
-      setViewMode('pulse');
+      setPricingTab('sentiment');
       navigate('market-pricing');
     },
   },
@@ -81,11 +98,14 @@ const UNIFIED_NAV: UnifiedItem[] = [
     id: 'flow',
     label: '资金流向',
     icon: ArrowLeftRight,
-    isActive: (_a, h, vm, pt) =>
-      vm === 'pulse' && h !== 'today' && h !== 'portfolio' && h !== 'settings' && pt === 'flow',
-    onSelect: ({ navigate, setViewMode, setPulseTab }) => {
+    isActive: (h, vm, vo, pt, prt) =>
+      vo !== 'data' &&
+      ((vm === 'pulse' && !isStandaloneRoute(h) && pt === 'flow') ||
+        (vm === 'data' && h === 'market-pricing' && prt === 'institutional')),
+    onSelect: ({ navigate, setViewOverride, setPulseTab, setPricingTab }) => {
+      setViewOverride(null);
       setPulseTab('flow');
-      setViewMode('pulse');
+      setPricingTab('institutional');
       navigate('market-pricing');
     },
   },
@@ -93,12 +113,13 @@ const UNIFIED_NAV: UnifiedItem[] = [
     id: 'opportunity',
     label: '投资机会',
     icon: Compass,
-    isActive: (_a, h, vm, pt) =>
-      (vm === 'pulse' && h !== 'today' && h !== 'portfolio' && h !== 'settings' && pt === 'opportunity') ||
-      (vm === 'data' && h === 'expected-irr'),
-    onSelect: ({ navigate, setViewMode, setPulseTab }) => {
+    isActive: (h, vm, vo, pt) =>
+      vo !== 'data' &&
+      ((vm === 'pulse' && !isStandaloneRoute(h) && pt === 'opportunity') ||
+        (vm === 'data' && h === 'expected-irr')),
+    onSelect: ({ navigate, setViewOverride, setPulseTab }) => {
+      setViewOverride(null);
       setPulseTab('opportunity');
-      setViewMode('pulse');
       navigate('expected-irr');
     },
   },
@@ -106,8 +127,11 @@ const UNIFIED_NAV: UnifiedItem[] = [
     id: 'portfolio',
     label: '我的组合',
     icon: Wallet,
-    isActive: (_a, h) => h === 'portfolio',
-    onSelect: ({ navigate }) => navigate('portfolio'),
+    isActive: (h) => h === 'portfolio',
+    onSelect: ({ navigate, setViewOverride }) => {
+      setViewOverride(null);
+      navigate('portfolio');
+    },
   },
 ];
 
@@ -124,9 +148,12 @@ export function AppSidebar() {
   const activeRoute = useAppStore((s) => s.activeRoute);
   const previousRoute = useAppStore((s) => s.previousRoute);
   const viewMode = useAppStore((s) => s.viewMode);
-  const setViewMode = useAppStore((s) => s.setViewMode);
+  const viewOverride = useAppStore((s) => s.viewOverride);
+  const setViewOverride = useAppStore((s) => s.setViewOverride);
   const pulseTab = useAppStore((s) => s.pulseTab);
   const setPulseTab = useAppStore((s) => s.setPulseTab);
+  const pricingTab = useAppStore((s) => s.pricingTab);
+  const setPricingTab = useAppStore((s) => s.setPricingTab);
   const collapsed = useAppStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const navigate = useAppStore((s) => s.navigate);
@@ -176,12 +203,12 @@ export function AppSidebar() {
       <nav className="flex-1 py-2 px-2 flex flex-col gap-0.5 overflow-y-auto">
         {UNIFIED_NAV.map((item) => {
           const Icon = item.icon;
-          const isActive = item.isActive(activeRoute, highlightRoute, viewMode, pulseTab);
+          const isActive = item.isActive(highlightRoute, viewMode, viewOverride, pulseTab, pricingTab);
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => item.onSelect({ navigate, setViewMode, setPulseTab })}
+              onClick={() => item.onSelect({ navigate, setViewOverride, setPulseTab, setPricingTab })}
               title={collapsed ? item.label : undefined}
               className={`group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
@@ -203,13 +230,15 @@ export function AppSidebar() {
             </div>
             {DATA_RESEARCH_LINKS.map((link) => {
               const Icon = link.icon;
-              const isActive = viewMode === 'data' && highlightRoute === link.id;
+              const isStandalone = link.id === 'market-regime' || link.id === 'shareholder-return';
+              const isActive =
+                highlightRoute === link.id && (isStandalone || viewOverride === 'data');
               return (
                 <button
                   key={link.id}
                   type="button"
                   onClick={() => {
-                    setViewMode('data');
+                    setViewOverride(isStandalone ? null : 'data');
                     navigate(link.id);
                   }}
                   className={`w-full flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition-colors whitespace-nowrap cursor-pointer ${
@@ -245,7 +274,10 @@ export function AppSidebar() {
       <div className="p-2 shrink-0">
         <button
           type="button"
-          onClick={() => navigate('settings')}
+          onClick={() => {
+            setViewOverride(null);
+            navigate('settings');
+          }}
           title={collapsed ? '设置' : undefined}
           className={`w-full flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             highlightRoute === 'settings'

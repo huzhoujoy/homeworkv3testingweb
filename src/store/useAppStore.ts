@@ -47,6 +47,7 @@ interface AppState {
   // Navigation & view state
   activeRoute: NavRoute;
   previousRoute: NavRoute;
+  viewOverride: 'data' | null;
   selectedStockSymbol: string | null;
   quickDrawerSymbol: string | null;
   pulseDrawerSymbol: string | null;
@@ -119,6 +120,7 @@ interface AppState {
   setMarket: (market: MarketType) => void;
   setTimeWindow: (window: TimeWindow) => void;
   setViewMode: (mode: ViewMode) => void;
+  setViewOverride: (v: 'data' | null) => void;
   toggleSidebar: () => void;
   navigate: (route: NavRoute) => void;
   openQuickDrawer: (symbol: string | null) => void;
@@ -199,7 +201,7 @@ export const useAppStore = create<AppState>()(
     (set, get) => ({
       theme: 'dark',
       colorConvention: 'green_up',
-      market: 'ALL',
+      market: 'US',
       timeWindow: '30D',
       viewMode: 'pulse',
       sidebarCollapsed: false,
@@ -210,6 +212,7 @@ export const useAppStore = create<AppState>()(
 
       activeRoute: 'today',
       previousRoute: 'today',
+      viewOverride: null,
       selectedStockSymbol: 'NVDA',
       quickDrawerSymbol: null,
       pulseDrawerSymbol: null,
@@ -268,13 +271,13 @@ export const useAppStore = create<AppState>()(
       setColorConvention: (colorConvention) => set({ colorConvention }),
       setMarket: (market) => set({ market }),
       setTimeWindow: (timeWindow) => set({ timeWindow }),
-      setViewMode: (viewMode) => set({ viewMode, pulseDrawerSymbol: null }),
+      setViewMode: (viewMode) => set({ viewMode, viewOverride: null, pulseDrawerSymbol: null }),
+      setViewOverride: (viewOverride) => set({ viewOverride }),
       toggleSidebar: () => set({ sidebarCollapsed: !get().sidebarCollapsed }),
       navigate: (route) =>
         set((state) => ({
           previousRoute: state.activeRoute !== 'stock-detail' ? state.activeRoute : state.previousRoute,
           activeRoute: route,
-          viewMode: route === 'stock-detail' || route === 'settings' ? 'data' : state.viewMode,
           notificationsOpen: false,
         })),
       openQuickDrawer: (symbol) => set({ quickDrawerSymbol: symbol }),
@@ -286,7 +289,6 @@ export const useAppStore = create<AppState>()(
           quickDrawerSymbol: null,
           pulseDrawerSymbol: null,
           searchOpen: false,
-          viewMode: 'data',
           activeRoute: 'stock-detail',
         })),
       goBackFromDetail: () =>
@@ -318,7 +320,7 @@ export const useAppStore = create<AppState>()(
       setPulseScope: (pulseScope) =>
         set({
           pulseScope,
-          market: pulseScope === 'US' || pulseScope === 'CN' || pulseScope === 'ALL' ? pulseScope : get().market,
+          market: pulseScope === 'US' || pulseScope === 'CN' ? pulseScope : get().market,
         }),
       setPulseSectorFilter: (pulseSectorFilter) => set({ pulseSectorFilter }),
       setPulseHierarchy: (pulseHierarchy) => set({ pulseHierarchy }),
@@ -364,7 +366,7 @@ export const useAppStore = create<AppState>()(
       setTodayScope: (todayScope) =>
         set({
           todayScope,
-          market: todayScope === 'US' || todayScope === 'CN' || todayScope === 'ALL' ? todayScope : get().market,
+          market: todayScope === 'US' || todayScope === 'CN' ? todayScope : get().market,
         }),
       setTodaySectorFilter: (todaySectorFilter) => set({ todaySectorFilter }),
       setTodayTypeFilter: (todayTypeFilter) => set({ todayTypeFilter }),
@@ -409,6 +411,16 @@ export const useAppStore = create<AppState>()(
         readEventIds: state.readEventIds,
         todayTableGranularity: state.todayTableGranularity,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<AppState>;
+        const safeMarket: MarketType =
+          persisted.market === 'CN' || persisted.market === 'US' ? persisted.market : 'US';
+        return {
+          ...currentState,
+          ...persisted,
+          market: safeMarket,
+        };
+      },
     },
   ),
 );
