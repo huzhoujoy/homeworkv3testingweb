@@ -74,9 +74,9 @@ export function ArchivedHoldingEvents() {
     return (
       <div className="terminal-panel py-10 text-center space-y-1">
         <Archive className="w-5 h-5 mx-auto text-[var(--text-muted)]" />
-        <div className="text-[12px] text-[var(--text-secondary)]">暂无持仓相关的归档事件</div>
+        <div className="text-[12px] text-[var(--text-secondary)]">暂无持仓相关的已删除事件</div>
         <div className="text-[11px] text-[var(--text-muted)]">
-          「今日」中超过 24 小时的事件会自动归档到这里，手动归档的事件也会出现在这里。
+          「今日」中超过 24 小时的事件会自动删除到这里，手动删除的事件也会出现在这里。
         </div>
       </div>
     );
@@ -88,7 +88,7 @@ export function ArchivedHoldingEvents() {
         <span>共 {rows.length} 条</span>
         <span className="inline-flex items-center gap-1">
           <Archive className="w-3 h-3" />
-          自动归档 {rows.filter((r) => r.kind === 'auto').length} · 手动归档{' '}
+          自动删除 {rows.filter((r) => r.kind === 'auto').length} · 手动删除{' '}
           {rows.filter((r) => r.kind === 'manual').length}
         </span>
       </div>
@@ -106,11 +106,11 @@ export function ArchivedHoldingEvents() {
                   }`}
                   title={
                     kind === 'auto'
-                      ? '超过 24 小时窗口，今日已自动归档'
-                      : '在今日手动归档'
+                      ? '超过 24 小时窗口，今日已自动删除'
+                      : '在今日手动删除'
                   }
                 >
-                  {kind === 'auto' ? '自动归档' : '手动归档'}
+                  {kind === 'auto' ? '自动删除' : '手动删除'}
                 </span>
                 <span className="px-1 py-0 rounded bg-[var(--bg-panel)] text-[10px] text-[var(--text-muted)] shrink-0">
                   {SOURCE_LABELS[ev.sourceType]}

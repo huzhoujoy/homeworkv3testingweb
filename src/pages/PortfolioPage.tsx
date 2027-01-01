@@ -433,7 +433,7 @@ export function PortfolioPage() {
               <div>
                 <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">持仓相关</h2>
                 <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                  「今日」只保留近 24 小时：超过 24 小时自动归档到这里；在「今日」手动归档的事件也会进来。
+                  「今日」只保留近 24 小时：超过 24 小时自动删除到这里；在「今日」手动删除的事件也会进来。
                 </p>
               </div>
               <ArchivedHoldingEvents />
