@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { MOCK_TODAY_EVENTS, TODAY_DATA_SOURCES } from '../../data/mockToday';
+import { MOCK_TODAY_EVENTS } from '../../data/mockToday';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
 import type { EventItem, TodayCategoryTab, TodaySourceType } from '../../types/investment';
@@ -20,6 +20,7 @@ import {
   type NewsChannelId,
 } from './TodayNewsChannels';
 import { TodayTerminalTable } from './TodayTerminalTable';
+import { ViewModeSwitcher } from '../../components/common/TopToolbar';
 import { SOURCE_LABELS } from './TodayTimeline';
 
 const CATEGORY_TABS: { id: TodayCategoryTab; label: string }[] = [
@@ -62,7 +63,6 @@ export function TodayPage() {
   const watchlist = useAppStore((s) => s.watchlist);
   const openPulseDrawer = useAppStore((s) => s.openPulseDrawer);
 
-  const [showSources, setShowSources] = useState(false);
   const [newsChannel, setNewsChannel] = useState<NewsChannelId>('pick');
   const visibleSymbols = useVisibleSymbols();
   // 资讯页不按持仓/行业过滤，只用当前市场口径（持仓相关用「持仓」标记提示）
@@ -363,53 +363,9 @@ export function TodayPage() {
           )}
         </div>
 
-        {/* Right: Quiet Actions & Honest Mock Status */}
+        {/* Right: 图形 / 表格 切换（原顶栏左上角，下放到本行右侧） */}
         <div className="flex items-center gap-3 text-[11.5px] text-[var(--text-muted)] shrink-0">
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowSources((v) => !v)}
-              className="hover:text-[var(--text-primary)] cursor-pointer whitespace-nowrap transition-colors"
-            >
-              Mock
-            </button>
-            {showSources && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setShowSources(false)} />
-                <div
-                  role="dialog"
-                  aria-label="数据源状态"
-                  className="absolute right-0 top-7 w-[290px] terminal-elevated p-3 z-40 space-y-2"
-                  style={{ boxShadow: 'var(--shadow-popover)' }}
-                >
-                  <div className="text-[11.5px] font-medium text-[var(--text-primary)]">
-                    数据源状态
-                  </div>
-                  <div className="space-y-1.5">
-                    {TODAY_DATA_SOURCES.map((ds) => (
-                      <div key={ds.id} className="flex items-start justify-between gap-2 text-[11px]">
-                        <div className="min-w-0">
-                          <span className="text-[var(--text-primary)]">{ds.label}</span>
-                          <p className="text-[10.5px] text-[var(--text-muted)] truncate">{ds.detail}</p>
-                        </div>
-                        <span
-                          className={`shrink-0 ${
-                            ds.status === 'ok_mock'
-                              ? 'text-[var(--sig-green)]'
-                              : ds.status === 'delayed'
-                                ? 'text-[var(--sig-warn)]'
-                                : 'text-[var(--text-muted)]'
-                          }`}
-                        >
-                          {ds.statusText}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
+          {categoryTab === 'all' && <ViewModeSwitcher />}
         </div>
       </div>
 

@@ -16,6 +16,30 @@ export const DEFAULT_CONSTRAINTS: PortfolioConstraints = {
 
 export const PORTFOLIO_TOTAL_VALUE_USD = 2_400_000;
 
+/** 10 年期美债收益率（Mock 基础数值）：计算股债收益比时统一扣除 */
+export const US_TREASURY_10Y_YIELD_PCT = 5.07;
+
+/** 股债收益比（组合口径）历史水位（Mock 百分位，越低代表股债性价比越差） */
+export const PORTFOLIO_SPREAD_PERCENTILE = 12;
+
+/**
+ * 基准指数估值（Mock）：用于「我的组合」顶部估值指标对照
+ * - 前瞻 PE / 前瞻 PEG / 5 年 TTM PE 分位
+ * - earningsYieldSpreadPct：股债收益比 = 100 / 对应 PE − 10 年期美债收益率（US_TREASURY_10Y_YIELD_PCT）
+ * - spreadPercentile：股债收益比历史水位（百分位，越低代表股债性价比越差）
+ */
+export const BENCHMARK_VALUATION: {
+  symbol: string;
+  forwardPE: number;
+  forwardPEG: number;
+  pePercentile5Y: number;
+  earningsYieldSpreadPct: number;
+  spreadPercentile: number;
+}[] = [
+  { symbol: 'SPY', forwardPE: 22.9, forwardPEG: 2.10, pePercentile5Y: 78, earningsYieldSpreadPct: -0.70, spreadPercentile: 21 },
+  { symbol: 'QQQ', forwardPE: 27.8, forwardPEG: 1.90, pePercentile5Y: 71, earningsYieldSpreadPct: -1.47, spreadPercentile: 9 },
+];
+
 export const MOCK_PORTFOLIO_HOLDINGS: PortfolioHolding[] = [
   {
     symbol: 'NVDA',

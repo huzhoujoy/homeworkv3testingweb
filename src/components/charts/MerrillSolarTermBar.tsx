@@ -16,7 +16,7 @@ import {
 } from '../../utils/merrillClock';
 import { EChartBox, getChartPalette } from '../common/EChartBox';
 
-function getSeasonColor(season: MerrillSeasonKey, isDark: boolean) {
+export function getSeasonColor(season: MerrillSeasonKey, isDark: boolean) {
   switch (season) {
     case 'recovery':
       return {

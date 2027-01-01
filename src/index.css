@@ -10,8 +10,8 @@
   --border-subtle: rgba(15, 23, 42, 0.06);
   --border-strong: rgba(15, 23, 42, 0.13);
   --text-primary: #111827;
-  --text-secondary: #5B6472;
-  --text-muted: #8A94A3;
+  --text-secondary: #4B5462;
+  --text-muted: #7B8593;
   --accent: #2563EB;
   --accent-subtle: rgba(37, 99, 235, 0.09);
   --sig-green: #0E9F6E;
@@ -75,6 +75,9 @@
   .font-mono-num {
     font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-variant-numeric: tabular-nums;
+    /* 数字整体略微加重，避免细字重在小字号下发虚 */
+    font-weight: 500;
+    letter-spacing: 0.01em;
   }
 
   .tabular-nums {

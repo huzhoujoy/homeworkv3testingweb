@@ -589,6 +589,16 @@ function normalizeStyleWeightsToHundred(
   return out;
 }
 
+/** 单只股票所属的风格主线（与 computeStyleAllocation 同一套蓝图口径；按代码识别 A 股 / 美股） */
+export function getStyleCategoryBySymbol(symbol: string): StyleCategory | null {
+  const isCN = /\.(SH|SZ|BJ)$/i.test(symbol);
+  const blueprints = isCN ? CN_BLUEPRINTS : US_BLUEPRINTS;
+  for (const bp of blueprints) {
+    if (bp.symbols.includes(symbol)) return bp.dominantCategory;
+  }
+  return null;
+}
+
 /**
  * 实盘风格配比：把当前市场视角下的股票持仓按风格簇（进攻 / 商品受益 / 类现金 / 防御）
  * 归并，并归一化到 100%（股票永远满仓口径）。数据来源与「聚类与风控」同一套蓝图。

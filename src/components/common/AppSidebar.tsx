@@ -52,6 +52,16 @@ const UNIFIED_NAV: UnifiedItem[] = [
     },
   },
   {
+    id: 'portfolio',
+    label: '我的组合',
+    icon: Wallet,
+    isActive: (h) => h === 'portfolio',
+    onSelect: ({ navigate, setViewOverride }) => {
+      setViewOverride(null);
+      navigate('portfolio');
+    },
+  },
+  {
     id: 'panorama',
     label: '全景地图',
     icon: Map,
@@ -121,16 +131,6 @@ const UNIFIED_NAV: UnifiedItem[] = [
       setViewOverride(null);
       setPulseTab('opportunity');
       navigate('expected-irr');
-    },
-  },
-  {
-    id: 'portfolio',
-    label: '我的组合',
-    icon: Wallet,
-    isActive: (h) => h === 'portfolio',
-    onSelect: ({ navigate, setViewOverride }) => {
-      setViewOverride(null);
-      navigate('portfolio');
     },
   },
 ];

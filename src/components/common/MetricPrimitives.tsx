@@ -124,10 +124,11 @@ interface DataFreshnessProps {
   updatedAt: string;
   lagNote?: string;
   isMock?: boolean;
+  mockLabel?: string;
   status?: 'normal' | 'stale' | 'insufficient' | 'uncovered' | 'abnormal';
 }
 
-export function DataFreshness({ updatedAt, lagNote, isMock = true, status = 'normal' }: DataFreshnessProps) {
+export function DataFreshness({ updatedAt, lagNote, isMock = true, mockLabel = '演示数据(Mock)', status = 'normal' }: DataFreshnessProps) {
   const statusLabel =
     status === 'stale'
       ? '数据过期'
@@ -160,7 +161,7 @@ export function DataFreshness({ updatedAt, lagNote, isMock = true, status = 'nor
       {isMock && (
         <>
           <span aria-hidden="true">·</span>
-          <span>演示数据(Mock)</span>
+          <span>{mockLabel}</span>
         </>
       )}
     </div>

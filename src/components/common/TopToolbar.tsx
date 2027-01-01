@@ -99,9 +99,8 @@ export function TopToolbar() {
   const openStockDetail = useAppStore((s) => s.openStockDetail);
   const market = useAppStore((s) => s.market);
   const activeRoute = useAppStore((s) => s.activeRoute);
-  const todayCategoryTab = useAppStore((s) => s.todayCategoryTab);
-  // 图形/表格 仅属于「今日 · 总览」：资讯 / 归档 不区分图形与表格，不展示切换
-  const showViewModeSwitcher = activeRoute !== 'today' || todayCategoryTab === 'all';
+  // 图形/表格在「今日」「我的组合」已下放到页内 Tab 区域，顶栏仅其余页面保留
+  const showViewModeSwitcher = activeRoute !== 'today' && activeRoute !== 'portfolio';
 
   const alerts = dataService.getPortfolioAlerts(market);
   const highAlertCount = alerts.filter((a) => a.severity === 'high').length;

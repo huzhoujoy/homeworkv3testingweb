@@ -1,29 +1,24 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { dataService } from '../services/dataService';
-import { buildDerivedClustersBundle } from '../services/clusterService';
-import { computeEffectiveBets, evaluateAndSortClusterRows } from '../utils/clusterQuant';
-import { SEASON_MAIN_STYLE } from '../utils/styleAllocation';
 import { getMerrillClockSnapshot } from '../data/mockMerrillClock';
+import { BENCHMARK_VALUATION, PORTFOLIO_SPREAD_PERCENTILE, US_TREASURY_10Y_YIELD_PCT } from '../data/mockPortfolio';
 import { useAppStore } from '../store/useAppStore';
 import { CorrelationHeatmap } from '../components/charts/CorrelationHeatmap';
-import { StyleClockAllocation } from '../components/portfolio/StyleClockAllocation';
-import { EventFlowSankey } from '../components/portfolio/EventFlowSankey';
+import { SolarTermDetailPanel } from '../components/common/SolarTermDetailPanel';
+import { ArchivedHoldingEvents } from '../components/portfolio/ArchivedHoldingEvents';
 import { CurrentStyleTargets } from '../components/portfolio/CurrentStyleTargets';
 import { PortfolioHoldingsTable } from '../components/portfolio/PortfolioHoldingsTable';
 import { CorrelationMatrixTable } from '../components/portfolio/CorrelationMatrixTable';
-import { MerrillClockBubbleMap, type ClockBubbleNode, type ClockClusterInput } from '../components/portfolio/MerrillClockBubbleMap';
-import { EventTimeline } from '../components/common/EventTimeline';
 import { DataFreshness, type TabOption } from '../components/common/MetricPrimitives';
-import type { SeasonCategory } from '../types/clusters';
-import type { StockMarket, TimeWindow } from '../types/investment';
-import { fmtPp } from '../utils/calculations';
+import { ViewModeSwitcher } from '../components/common/TopToolbar';
+import type { TimeWindow } from '../types/investment';
 
 type PortfolioTab = 'holdings' | 'changes';
 
 const TABS: TabOption<PortfolioTab>[] = [
   { key: 'holdings', label: '持仓' },
-  { key: 'changes', label: '事件' },
+  { key: 'changes', label: '归档事件' },
 ];
 
 export function PortfolioPage() {
@@ -42,23 +37,6 @@ export function PortfolioPage() {
   const summary = dataService.getPortfolioSummary();
   const corrMatrix = useMemo(() => dataService.getCorrelationMatrix(corrWindow), [corrWindow]);
   const stocks = useMemo(() => dataService.getStocks('ALL'), []);
-  const alerts = useMemo(() => dataService.getPortfolioAlerts(market), [market]);
-
-  const holdingSymbols = useMemo(() => new Set(holdings.map((h) => h.symbol)), [holdings]);
-  const holdingEvents = useMemo(
-    () => dataService.getEvents(market).filter((e) => holdingSymbols.has(e.symbol)),
-    [market, holdingSymbols],
-  );
-  const themeBySymbol = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const h of holdings) m.set(h.symbol, h.theme);
-    return m;
-  }, [holdings]);
-  const nameBySymbol = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const st of stocks) m.set(st.symbol, st.name);
-    return m;
-  }, [stocks]);
 
   // 主题集中度按全组合口径统计（主题上限判定与市场视角无关）
   const themeTotals = useMemo(() => {
@@ -69,153 +47,166 @@ export function PortfolioPage() {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [allHoldings]);
 
-  const weightedIRR = useMemo(() => {
-    const sumW = holdings.reduce((acc, h) => acc + h.currentWeightPct, 0);
-    if (sumW <= 0) return 0;
-    return holdings.reduce((acc, h) => acc + h.currentIRR * (h.currentWeightPct / sumW), 0);
-  }, [holdings]);
-
-  const alloc = summary.allocation;
-
-  // ── 诊断指标全部由数据推导，不写死 ──────────────────────────────────────
-  const equityBudgetDelta = Number((alloc.recommendedEquityBudgetPct - alloc.currentEquityBudgetPct).toFixed(1));
-  const heaviestHolding = holdings.length
-    ? holdings.reduce((a, b) => (b.currentWeightPct > a.currentWeightPct ? b : a))
-    : null;
-  const singleOverPp = heaviestHolding
-    ? Number((heaviestHolding.currentWeightPct - constraints.maxSingleStockPct).toFixed(1))
-    : 0;
-  // 当前视角下的主题合计（与上方个股口径一致）
-  const viewThemeTotals = useMemo(() => {
-    const map = new Map<string, number>();
+  // 组合加权前瞻 PE（按持仓权重加权，缺少 forwardPE 的标的剔除）
+  const weightedForwardPE = useMemo(() => {
+    const peBySymbol = new Map(stocks.map((s) => [s.symbol, s.forwardPE]));
+    let sumW = 0;
+    let sum = 0;
     for (const h of holdings) {
-      map.set(h.theme, Number(((map.get(h.theme) ?? 0) + h.currentWeightPct).toFixed(1)));
+      const pe = peBySymbol.get(h.symbol);
+      if (pe == null || !(pe > 0)) continue;
+      sumW += h.currentWeightPct;
+      sum += pe * h.currentWeightPct;
     }
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-  }, [holdings]);
-  const topTheme = viewThemeTotals[0];
-  const topThemeOverPp = topTheme ? Number((topTheme[1] - constraints.maxSingleThemePct).toFixed(1)) : 0;
+    return sumW > 0 ? sum / sumW : null;
+  }, [holdings, stocks]);
 
-  // ── 图形视图：相关性聚类 / 气泡 / 集中度 ────────────────────────────────
-  const clusterMarket: StockMarket = market === 'CN' ? 'CN' : 'US';
-  const clusterBundle = useMemo(() => {
-    try {
-      return buildDerivedClustersBundle(clusterMarket, 'hybrid');
-    } catch {
-      return null;
+  // 组合加权前瞻 PEG（按持仓权重加权，forwardPEG 为 null 的标的剔除）
+  const weightedForwardPEG = useMemo(() => {
+    const pegBySymbol = new Map(stocks.map((s) => [s.symbol, s.forwardPEG]));
+    let sumW = 0;
+    let sum = 0;
+    for (const h of holdings) {
+      const peg = pegBySymbol.get(h.symbol);
+      if (peg == null) continue;
+      sumW += h.currentWeightPct;
+      sum += peg * h.currentWeightPct;
     }
-  }, [clusterMarket]);
-  const clusterRows = useMemo(
-    () =>
-      clusterBundle
-        ? evaluateAndSortClusterRows(
-            clusterBundle.response.clusters,
-            clusterBundle.hierarchy,
-            clusterBundle.response.driftItems,
-          )
-        : [],
-    [clusterBundle],
-  );
-  const clockSeason = useMemo(() => getMerrillClockSnapshot(market).season, [market]);
-  const clockCurrentCategory = useMemo(() => SEASON_MAIN_STYLE[clockSeason], [clockSeason]);
-  const clockNodes = useMemo<ClockBubbleNode[]>(() => {
-    if (!clusterBundle) return [];
-    const catByCluster = new Map<string, SeasonCategory>();
-    for (const c of clusterBundle.response.clusters) catByCluster.set(c.clusterId, c.dominantCategory);
-    const pointByTicker = new Map(clusterBundle.response.points.map((pt) => [pt.ticker, pt]));
-    const nameByTicker = new Map(stocks.map((st) => [st.symbol, st.name]));
-    return holdings.map((h) => {
-      const pt = pointByTicker.get(h.symbol);
-      return {
-        ticker: h.symbol,
-        name: nameByTicker.get(h.symbol) ?? h.symbol,
-        weightPct: h.currentWeightPct,
-        clusterName: pt?.clusterName,
-        category: (pt && catByCluster.get(pt.clusterId)) || 'OFFENSIVE',
-      };
-    });
-  }, [clusterBundle, holdings, stocks]);
-  const clockClusters = useMemo<ClockClusterInput[]>(() => {
-    if (!clusterBundle) return [];
-    const points = clusterBundle.response.points;
-    return clusterRows.map((r) => {
-      const hbMembers = r.hbox?.members ?? [];
-      const members = hbMembers.length
-        ? hbMembers.map((m) => ({ ticker: m.ticker, weightPct: m.weightPct }))
-        : points
-            .filter((pt) => pt.clusterId === r.cluster.clusterId)
-            .map((pt) => ({ ticker: pt.ticker, weightPct: pt.weightPct }));
-      return {
-        id: r.cluster.clusterId,
-        name: r.cluster.name,
-        category: r.cluster.dominantCategory,
-        weightPct: r.weightPct,
-        crowded: r.isCrowded || r.isOverCap,
-        drift: r.hasStyleDrift,
-        feature: r.cluster.featureSummary,
-        capPct: r.maxClusterCapPct,
-        members,
-      };
-    });
-  }, [clusterBundle, clusterRows]);
-  const clusterMaxCap = clusterRows[0]?.maxClusterCapPct ?? 35;
-  const effectiveBets = useMemo(
-    () =>
-      clusterBundle
-        ? computeEffectiveBets(
-            clusterBundle.response.clusters,
-            clusterBundle.hierarchy,
-            clusterBundle.response.effectiveBets,
-          )
-        : 0,
-    [clusterBundle],
-  );
-  const driftCount = clusterBundle?.response.driftItems.length ?? 0;
-  const crowdedClusterCount = clusterRows.filter((r) => r.isCrowded).length;
+    return sumW > 0 ? sum / sumW : null;
+  }, [holdings, stocks]);
 
+  // 组合加权 PE 水位（近 5 年 TTM PE 分位，按持仓权重加权）
+  const weightedPePercentile5Y = useMemo(() => {
+    const pctBySymbol = new Map(stocks.map((s) => [s.symbol, s.pePercentile5Y]));
+    let sumW = 0;
+    let sum = 0;
+    for (const h of holdings) {
+      const p = pctBySymbol.get(h.symbol);
+      if (p == null) continue;
+      sumW += h.currentWeightPct;
+      sum += p * h.currentWeightPct;
+    }
+    return sumW > 0 ? sum / sumW : null;
+  }, [holdings, stocks]);
+
+  // 诊断指标
+  // 股债收益比 = 盈利收益率（100 / PE）− 10 年期美债收益率；以 SPY 为主口径，QQQ 作对照
+  const us10Y = US_TREASURY_10Y_YIELD_PCT;
+  const portfolioErp = weightedForwardPE !== null ? 100 / weightedForwardPE - us10Y : null;
+
+  // ── 图形视图：节气详情面板（标准配比 × 实盘持仓方块图已内嵌面板） ──────────────
+  const clockSnapshot = useMemo(() => getMerrillClockSnapshot(market), [market]);
+
+  // 估值对照（组合 vs SPY / QQQ）：图形视图放在剪刀差上方，表格视图放在页签下方顶部
+  const valuationTable = (() => {
+    const fmtSigned = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}%`;
+    // 只用红色标风险，不做绿/红双向着色
+    const spreadColor = (v: number) => (v < 0 ? 'var(--sig-red)' : 'var(--text-primary)');
+    // 股债收益比水位：水位偏低代表性价比差（风险）→ 标红，其余中性
+    const spreadPercentileColor = (p: number) => (p <= 30 ? 'var(--sig-red)' : 'var(--text-primary)');
+    const peColor =
+      weightedPePercentile5Y === null
+        ? 'var(--text-primary)'
+        : weightedPePercentile5Y >= 70
+          ? 'var(--sig-red)'
+          : 'var(--text-primary)';
+    const rows: { label: string; hint?: string; port: string; portColor?: string; spy: string; spyColor?: string; qqq: string; qqqColor?: string }[] = [
+      {
+        label: '前瞻PE',
+        port: weightedForwardPE !== null ? weightedForwardPE.toFixed(1) : '—',
+        spy: BENCHMARK_VALUATION[0].forwardPE.toFixed(1),
+        qqq: BENCHMARK_VALUATION[1].forwardPE.toFixed(1),
+      },
+      {
+        label: '前瞻PEG',
+        port: weightedForwardPEG !== null ? weightedForwardPEG.toFixed(2) : '—',
+        spy: BENCHMARK_VALUATION[0].forwardPEG.toFixed(2),
+        qqq: BENCHMARK_VALUATION[1].forwardPEG.toFixed(2),
+      },
+      {
+        label: 'PE水位(5Y)',
+        port: weightedPePercentile5Y !== null ? `${weightedPePercentile5Y.toFixed(0)}%` : '—',
+        portColor: peColor,
+        spy: `${BENCHMARK_VALUATION[0].pePercentile5Y}%`,
+        qqq: `${BENCHMARK_VALUATION[1].pePercentile5Y}%`,
+      },
+      {
+        label: '股债收益比',
+        port: portfolioErp !== null ? fmtSigned(portfolioErp) : '—',
+        portColor: portfolioErp !== null ? spreadColor(portfolioErp) : undefined,
+        spy: fmtSigned(BENCHMARK_VALUATION[0].earningsYieldSpreadPct),
+        spyColor: spreadColor(BENCHMARK_VALUATION[0].earningsYieldSpreadPct),
+        qqq: fmtSigned(BENCHMARK_VALUATION[1].earningsYieldSpreadPct),
+        qqqColor: spreadColor(BENCHMARK_VALUATION[1].earningsYieldSpreadPct),
+      },
+      {
+        label: '└ 历史分位',
+        port: `${PORTFOLIO_SPREAD_PERCENTILE}%`,
+        portColor: spreadPercentileColor(PORTFOLIO_SPREAD_PERCENTILE),
+        spy: `${BENCHMARK_VALUATION[0].spreadPercentile}%`,
+        spyColor: spreadPercentileColor(BENCHMARK_VALUATION[0].spreadPercentile),
+        qqq: `${BENCHMARK_VALUATION[1].spreadPercentile}%`,
+        qqqColor: spreadPercentileColor(BENCHMARK_VALUATION[1].spreadPercentile),
+      },
+    ];
+    return (
+      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 overflow-x-auto">
+        <table className="w-full text-[12px] border-collapse min-w-[420px]">
+          <thead>
+            <tr className="text-[11px] text-[var(--text-muted)]">
+              <th className="text-left font-normal py-1 whitespace-nowrap">
+                估值参考
+                <span className="ml-2 font-mono-num text-[10.5px]">10Y 美债 {us10Y.toFixed(2)}%</span>
+              </th>
+              <th className="text-right font-medium text-[var(--text-primary)] py-1 pr-4">我的组合</th>
+              {BENCHMARK_VALUATION.map((b) => (
+                <th key={b.symbol} className="text-right font-medium text-[var(--text-secondary)] py-1 pl-4">{b.symbol}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className="border-t border-[var(--border-subtle)]">
+                <td className="py-1 text-[var(--text-secondary)] whitespace-nowrap">
+                  {r.label}
+                  {r.hint && (
+                    <span className="ml-1.5 font-mono-num text-[10.5px] text-[var(--text-muted)]">{r.hint}</span>
+                  )}
+                </td>
+                <td
+                  className="py-1 pr-4 text-right font-mono-num text-[13px] font-bold"
+                  style={{ color: r.portColor ?? 'var(--text-primary)' }}
+                >
+                  {r.port}
+                </td>
+                <td
+                  className="py-1 pl-4 text-right font-mono-num text-[13px] font-medium"
+                  style={{ color: r.spyColor ?? 'var(--text-primary)' }}
+                >
+                  {r.spy}
+                </td>
+                <td
+                  className="py-1 pl-4 text-right font-mono-num text-[13px] font-medium"
+                  style={{ color: r.qqqColor ?? 'var(--text-primary)' }}
+                >
+                  {r.qqq}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  })();
 
   return (
     <div className="p-3 lg:p-4 space-y-3 max-w-[1680px] mx-auto">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-[19px] font-semibold text-[var(--text-primary)] tracking-tight">我的组合</h1>
-        <DataFreshness updatedAt={`${dataService.lastSyncDate} ${dataService.lastSyncTime}`} />
-      </div>
-
-      {/* 当前状态一行流 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-1.5 px-3.5 py-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[12px]">
-        <span>
-          <span className="text-[var(--text-muted)] mr-1.5">加权 IRR</span>
-          <span className="font-mono-num text-[15px] font-bold text-[var(--accent)]">{weightedIRR.toFixed(1)}%</span>
-        </span>
-        <span>
-          <span className="text-[var(--text-muted)] mr-1.5">股票预算</span>
-          <span className="font-mono-num text-[13.5px] font-semibold text-[var(--text-primary)]">
-            {alloc.currentEquityBudgetPct}% <span className="text-[var(--text-muted)]">→</span>{' '}
-            <span className="text-[var(--accent)]">{alloc.recommendedEquityBudgetPct}%</span>
-          </span>
-          <span className={`ml-1.5 font-mono-num text-[11px] ${equityBudgetDelta < 0 ? 'text-[var(--sig-warn)]' : 'text-[var(--sig-green)]'}`}>
-            {fmtPp(equityBudgetDelta, 1)}
-          </span>
-        </span>
-        <span>
-          <span className="text-[var(--text-muted)] mr-1.5">最大个股</span>
-          <span className={`font-mono-num text-[13.5px] font-semibold ${singleOverPp > 0 ? 'text-[var(--sig-red)]' : 'text-[var(--text-primary)]'}`}>
-            {heaviestHolding ? `${heaviestHolding.symbol} ${heaviestHolding.currentWeightPct.toFixed(1)}%` : '—'}
-          </span>
-          <span className={`ml-1 font-mono-num text-[11px] ${singleOverPp > 0 ? 'text-[var(--sig-red)]' : 'text-[var(--text-muted)]'}`}>
-            {singleOverPp > 0 ? `超限 +${singleOverPp.toFixed(1)}pp` : `上限 ${constraints.maxSingleStockPct}%`}
-          </span>
-        </span>
-        <span>
-          <span className="text-[var(--text-muted)] mr-1.5">最大主题</span>
-          <span className="text-[13px] font-medium text-[var(--text-primary)]">{topTheme ? topTheme[0] : '—'}</span>
-          <span className={`ml-1.5 font-mono-num text-[13.5px] font-semibold ${topThemeOverPp > 0 ? 'text-[var(--sig-red)]' : 'text-[var(--text-primary)]'}`}>
-            {topTheme ? `${topTheme[1].toFixed(1)}%` : '—'}
-          </span>
-          <span className={`ml-1 font-mono-num text-[11px] ${topThemeOverPp > 0 ? 'text-[var(--sig-warn)]' : 'text-[var(--text-muted)]'}`}>
-            {topThemeOverPp > 0 ? `超限 +${topThemeOverPp.toFixed(1)}pp` : `上限 ${constraints.maxSingleThemePct}%`}
-          </span>
-        </span>
+        <DataFreshness
+          updatedAt={`${dataService.lastSyncDate} ${dataService.lastSyncTime}`}
+          isMock={false}
+        />
       </div>
 
       {/* 主工作区 */}
@@ -248,7 +239,7 @@ export function PortfolioPage() {
                 },
                 {
                   key: 'changes',
-                  label: '事件',
+                  label: '归档事件',
                   active: tab === 'changes',
                   onClick: () => setTab('changes'),
                 },
@@ -301,57 +292,39 @@ export function PortfolioPage() {
         </div>
 
         <div className="p-3.5">
-          {/* 持仓 · 图形视图：一张美林时钟全景图（象限 + 簇圈 + 持仓圆圈 + 标准配额 + 超额/缺额） */}
+          {/* 持仓 · 图形视图：节气详情面板（含标准配比 × 实盘持仓方块图），与右上角「芒种」点开一致 */}
           {tab === 'holdings' && viewMode === 'pulse' && (
-            <div className="space-y-4">
-              <StyleClockAllocation onCheckHoldings={() => setViewMode('data')} />
-              <div className="terminal-elevated p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">美林时钟 · 持仓风险全景</h2>
-                <div className="flex items-center gap-1 p-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)]">
-                  {(['30D', '90D', '180D', '1Y'] as TimeWindow[]).map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      onClick={() => setCorrWindow(w)}
-                      aria-pressed={corrWindow === w}
-                      className={`px-2 py-0.5 text-[11px] font-mono-num rounded-sm cursor-pointer ${
-                        corrWindow === w
-                          ? 'bg-[var(--accent-subtle)] text-[var(--accent)] font-medium'
-                          : 'text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      {w}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <MerrillClockBubbleMap
-                labels={summary.corrLabels}
-                matrix={corrMatrix}
-                nodes={clockNodes}
-                clusters={clockClusters}
-                currentCategory={clockCurrentCategory}
-                height={560}
+            <div className="terminal-panel">
+              <SolarTermDetailPanel
+                snapshot={clockSnapshot}
+                valuationSlot={valuationTable}
+                headerRight={<ViewModeSwitcher />}
+                onGoPortfolio={() => {
+                  setViewMode('data');
+                  setTableTab('exposure');
+                }}
               />
-              </div>
             </div>
           )}
 
           {/* 持仓 · 表格视图：风险敞口 / 相关性 / 持仓明细 三个子页签 */}
           {tab === 'holdings' && viewMode === 'data' && (
             <div className="space-y-4">
+              {valuationTable}
+              <div className="flex justify-end">
+                <ViewModeSwitcher />
+              </div>
               {tableTab === 'exposure' && (
                 <div className="space-y-4">
               <CurrentStyleTargets />
               <div className="terminal-elevated p-3">
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)] mb-2">风险因子敞口 / 预算</h2>
-                <div className="space-y-3">
+                <h2 className="text-[12.5px] font-semibold text-[var(--text-primary)] mb-1.5">风险因子敞口</h2>
+                <div className="space-y-2.5">
                   {summary.riskFactors.map((rf) => {
                     const isOver = rf.status === 'over';
                     return (
                       <div key={rf.id}>
-                        <div className="flex items-center justify-between text-[12px] mb-1">
+                        <div className="flex items-center justify-between text-[11.5px] mb-1">
                           <span className="flex items-center gap-1.5 text-[var(--text-primary)] font-medium">
                             {isOver && <AlertTriangle className="w-3.5 h-3.5 text-[var(--sig-red)]" />}
                             <span>{rf.label}</span>
@@ -361,14 +334,11 @@ export function PortfolioPage() {
                               {rf.currentExposure.toFixed(1)}%
                             </strong>
                             <span className="text-[var(--text-muted)]"> / {rf.budgetLimit.toFixed(0)}%</span>
-                            <span className={`ml-1.5 text-[10.5px] ${rf.delta30D > 0 ? 'text-[var(--sig-warn)]' : 'text-[var(--sig-green)]'}`}>
-                              ({fmtPp(rf.delta30D, 1)})
-                            </span>
                           </span>
                         </div>
                         <div className="relative h-2 bg-[var(--bg-panel)] rounded overflow-hidden border border-[var(--border-subtle)]">
                           <div
-                            className={`h-full ${isOver ? 'bg-[var(--sig-red)]' : 'bg-[var(--accent)]'}`}
+                            className={`h-full ${isOver ? 'bg-[var(--sig-red)]' : 'bg-[var(--text-muted)]'}`}
                             style={{ width: `${Math.min(100, rf.currentExposure)}%` }}
                           />
                           <div
@@ -383,8 +353,8 @@ export function PortfolioPage() {
               </div>
 
               <div className="terminal-elevated p-3">
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)] mb-2">主题集中度</h2>
-                <div className="space-y-2 text-[12px] font-mono-num">
+                <h2 className="text-[12.5px] font-semibold text-[var(--text-primary)] mb-1.5">主题集中度</h2>
+                <div className="space-y-1.5 text-[11.5px] font-mono-num">
                   {themeTotals.map(([themeName, pct]) => {
                     const over = pct > constraints.maxSingleThemePct;
                     return (
@@ -392,7 +362,7 @@ export function PortfolioPage() {
                         <span className="font-sans text-[var(--text-secondary)] w-32 shrink-0 truncate">{themeName}</span>
                         <div className="relative flex-1 h-1.5 bg-[var(--bg-panel)] rounded overflow-hidden">
                           <div
-                            className={`h-full ${over ? 'bg-[var(--sig-red)]' : 'bg-[var(--accent)]'}`}
+                            className={`h-full ${over ? 'bg-[var(--sig-red)]' : 'bg-[var(--text-muted)]'}`}
                             style={{ width: `${Math.min(100, pct)}%` }}
                           />
                           <div
@@ -457,52 +427,16 @@ export function PortfolioPage() {
             </div>
           )}
 
-          {/* 事件 · 图形视图：事件传导桑基 */}
-          {tab === 'changes' && viewMode === 'pulse' && (
-            <div className="terminal-elevated p-3">
-              <div className="flex items-center justify-between mb-1">
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">事件传导 · 持仓</h2>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('data')}
-                  className="text-[11.5px] text-[var(--accent)] hover:underline cursor-pointer inline-flex items-center gap-0.5"
-                >
-                  查看明细 ↗
-                </button>
+          {/* 归档事件：今日 24 小时窗口外自动归档 / 手动归档的持仓相关事件（近 24 小时事件在「今日」查看） */}
+          {tab === 'changes' && (
+            <div className="space-y-3">
+              <div>
+                <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">归档事件（持仓相关）</h2>
+                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                  「今日」只保留近 24 小时：超过 24 小时自动归档到这里；在「今日」手动归档的事件也会进来。
+                </p>
               </div>
-              <EventFlowSankey
-                events={holdingEvents}
-                sectorBySymbol={themeBySymbol}
-                nameBySymbol={nameBySymbol}
-                onOpenDetail={() => setViewMode('data')}
-              />
-            </div>
-          )}
-
-          {/* 事件 · 表格视图：明细 */}
-          {tab === 'changes' && viewMode === 'data' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-              <div className="lg:col-span-7">
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)] mb-2">持仓相关增量事件</h2>
-                <EventTimeline events={holdingEvents} maxItems={20} />
-              </div>
-              <div className="lg:col-span-5">
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)] mb-2">风控与仓位异动</h2>
-                <div className="divide-y divide-[var(--border-subtle)]">
-                  {alerts.map((al) => (
-                    <div key={al.id} className="py-2.5">
-                      <div className="flex justify-between text-[11px]">
-                        <span className="font-medium text-[var(--text-primary)]">{al.stockName} · {al.category}</span>
-                        <span className={al.severity === 'high' ? 'text-[var(--sig-red)] font-mono-num' : 'text-[var(--sig-warn)] font-mono-num'}>
-                          {al.metricChange}
-                        </span>
-                      </div>
-                      <p className="text-[12.5px] font-medium text-[var(--text-primary)] mt-1">{al.title}</p>
-                      <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">{al.detail}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <ArchivedHoldingEvents />
             </div>
           )}
         </div>
