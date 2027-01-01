@@ -260,9 +260,9 @@ export function aggregateSectorCapex(stocks: ResolvedCapexStock[]): SectorCapexB
 }
 
 /**
- * Bubble color encoding specifically for CapEx YoY change:
- * - Increase (delta > 0): RED, deeper/stronger saturation with larger |YoY %|
- * - Decrease (delta < 0): GREEN, deeper/stronger saturation with larger |YoY %|
+ * Bubble color encoding specifically for CapEx YoY change (site-wide green=positive, red=negative):
+ * - Increase (delta > 0): GREEN, deeper/stronger saturation with larger |YoY %|
+ * - Decrease (delta < 0): RED, deeper/stronger saturation with larger |YoY %|
  * - Flat (delta === 0): neutral slate gray
  */
 export function getCapexColor(
@@ -273,8 +273,8 @@ export function getCapexColor(
   if (capexDelta === 0) return isDark ? '#475569' : '#94A3B8';
   const mag = Math.min(1, Math.abs(capexYoYPct ?? 25) / 50);
 
-  if (capexDelta > 0) {
-    // Red ramp (increase)
+  if (capexDelta < 0) {
+    // Red ramp (decrease)
     if (isDark) {
       if (mag >= 0.7) return 'rgba(220, 62, 74, 0.92)';
       if (mag >= 0.35) return 'rgba(224, 99, 107, 0.80)';
@@ -285,7 +285,7 @@ export function getCapexColor(
     return 'rgba(235, 118, 124, 0.62)';
   }
 
-  // Green ramp (decrease)
+  // Green ramp (increase)
   if (isDark) {
     if (mag >= 0.7) return 'rgba(24, 169, 122, 0.92)';
     if (mag >= 0.35) return 'rgba(46, 184, 138, 0.80)';

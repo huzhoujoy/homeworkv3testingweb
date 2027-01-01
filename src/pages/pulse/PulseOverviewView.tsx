@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
@@ -25,7 +25,6 @@ const SCOPES = [
   { key: 'ALL', label: '全部市场' },
   { key: 'CN', label: 'A股' },
   { key: 'US', label: '美股' },
-  { key: 'watchlist', label: '自选股' },
   { key: 'holding', label: '我的持仓' },
 ] as const;
 
@@ -52,6 +51,7 @@ const FILTERS: { key: PulseFilterType; label: string }[] = [
 ];
 
 export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewProps) {
+  const market = useAppStore((s) => s.market);
   const pulseScope = useAppStore((s) => s.pulseScope);
   const setPulseScope = useAppStore((s) => s.setPulseScope);
   const sectorFilter = useAppStore((s) => s.pulseSectorFilter);
@@ -64,17 +64,44 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
   const setPulseFilter = useAppStore((s) => s.setPulseFilter);
   const maxAgeDays = useAppStore((s) => s.pulseMaxAgeDays);
   const setMaxAgeDays = useAppStore((s) => s.setPulseMaxAgeDays);
-  const watchlist = useAppStore((s) => s.watchlist);
   const openPulseDrawer = useAppStore((s) => s.openPulseDrawer);
 
   const [quickSummaryFilter, setQuickSummaryFilter] = useState<string | null>(null);
+
+  // Align initial/local market scope with the global market switch unless user overrides
+  // local scope afterwards (watchlist/holding are never clobbered).
+  const prevGlobalMarket = useRef(market);
+  const scopeTouchedRef = useRef(false);
+  useEffect(() => {
+    const globalChanged = prevGlobalMarket.current !== market;
+    prevGlobalMarket.current = market;
+    if (pulseScope === 'watchlist') {
+      setPulseScope(market === 'US' || market === 'CN' ? market : 'ALL');
+      return;
+    }
+    if (!globalChanged && scopeTouchedRef.current) return;
+    if (pulseScope === 'holding') return;
+    const target = market === 'US' || market === 'CN' ? market : 'ALL';
+    if (pulseScope !== target) setPulseScope(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [market, pulseScope]);
+
+  const scopeLabel =
+    pulseScope === 'US'
+      ? '美股'
+      : pulseScope === 'CN'
+        ? 'A股'
+        : pulseScope === 'holding'
+          ? '持仓'
+          : '全市场';
+  const weightLabel = WEIGHTS.find((w) => w.key === areaWeight)?.label ?? '市值';
+  const mapSubtitle = `数值为脉冲分(-100~+100) · 面积=${weightLabel}`;
 
   const scopedStocks: StockRecord[] = useMemo(() => {
     const all = dataService.getStocks('ALL');
     return all.filter((s) => {
       if (pulseScope === 'US' && s.market !== 'US') return false;
       if (pulseScope === 'CN' && s.market !== 'CN') return false;
-      if (pulseScope === 'watchlist' && !watchlist.includes(s.symbol)) return false;
       if (pulseScope === 'holding' && s.currentWeightPct <= 0) return false;
       if (sectorFilter !== 'ALL') {
         if (hierarchy === 'theme' && s.theme !== sectorFilter) return false;
@@ -82,7 +109,7 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
       }
       return true;
     });
-  }, [pulseScope, sectorFilter, hierarchy, watchlist]);
+  }, [pulseScope, sectorFilter, hierarchy]);
 
   const enriched = useMemo(() => {
     return scopedStocks.map((stock) => {
@@ -180,6 +207,7 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
                 key={sc.key}
                 type="button"
                 onClick={() => {
+                  scopeTouchedRef.current = true;
                   setPulseScope(sc.key);
                   setSectorFilter('ALL');
                 }}
@@ -189,7 +217,7 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {sc.label === '全部市场' ? '全市场' : sc.label === '我的持仓' ? '持仓' : sc.label === '自选股' ? '自选' : sc.label}
+                {sc.label === '全部市场' ? '全市场' : sc.label === '我的持仓' ? '持仓' : sc.label}
               </button>
             ))}
           </div>
@@ -264,14 +292,21 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
         <div className="flex items-center gap-1.5 text-[12px]">
           <button
             type="button"
-            onClick={() => setSectorFilter('ALL')}
+            onClick={() => {
+              setSectorFilter('ALL');
+              if (pulseScope !== 'holding') {
+                setPulseScope(market === 'US' || market === 'CN' ? market : 'ALL');
+                scopeTouchedRef.current = false;
+              }
+            }}
+            title="重置行业筛选并跟随顶栏市场"
             className={`cursor-pointer ${
               sectorFilter === 'ALL'
                 ? 'font-medium text-[var(--text-primary)]'
                 : 'text-[var(--accent)] hover:underline'
             }`}
           >
-            全市场
+            {scopeLabel}
           </button>
           {sectorFilter !== 'ALL' && (
             <>
@@ -288,7 +323,7 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
         <DualPulseTreemap
           items={leftItems}
           title="经营变化"
-          subtitle=""
+          subtitle={mapSubtitle}
           hierarchy={hierarchy}
           areaWeight={areaWeight}
           onSelectSector={(sec) => setSectorFilter(sectorFilter === sec ? 'ALL' : sec)}
@@ -299,7 +334,7 @@ export function PulseOverviewView({ snapshot, onHoverStock }: PulseOverviewViewP
         <DualPulseTreemap
           items={rightItems}
           title="市场情绪"
-          subtitle=""
+          subtitle={mapSubtitle}
           hierarchy={hierarchy}
           areaWeight={areaWeight}
           onSelectSector={(sec) => setSectorFilter(sectorFilter === sec ? 'ALL' : sec)}

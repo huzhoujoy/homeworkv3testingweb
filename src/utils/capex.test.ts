@@ -87,6 +87,6 @@ test('Bubble diameter uses sqrt scaling so area is proportional to |delta|, and 
 
   const cUpLight = getCapexColor(500, 40, false);
   const cDownLight = getCapexColor(-500, -40, false);
-  assert.ok(cUpLight.includes('220, 60, 69') || cUpLight.includes('197, 40, 49'), `Expected red for increase, got ${cUpLight}`);
-  assert.ok(cDownLight.includes('14, 159, 110') || cDownLight.includes('10, 133, 92'), `Expected green for decrease, got ${cDownLight}`);
+  assert.ok(cUpLight.includes('14, 159, 110') || cUpLight.includes('10, 133, 92'), `Expected green for increase, got ${cUpLight}`);
+  assert.ok(cDownLight.includes('220, 60, 69') || cDownLight.includes('197, 40, 49'), `Expected red for decrease, got ${cDownLight}`);
 });

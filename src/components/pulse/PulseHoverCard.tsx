@@ -1,4 +1,4 @@
-import { ExternalLink, GitCompare, Pin, Star, X } from 'lucide-react';
+import { ExternalLink, GitCompare, Pin, X } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -158,16 +158,6 @@ export function PulseHoverCard({
       {/* Quick Actions when pinned */}
       {pinned && (
         <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center gap-1.5 text-[11px]">
-          <button
-            type="button"
-            onClick={() => toggleWatchlist(stock.symbol)}
-            className={`px-2 py-1 rounded border flex items-center gap-1 cursor-pointer ${
-              isWatched ? 'border-[var(--sig-warn)] text-[var(--sig-warn)]' : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Star className="w-3 h-3" fill={isWatched ? 'currentColor' : 'none'} />
-            <span>{isWatched ? '已自选' : '自选'}</span>
-          </button>
           <button
             type="button"
             onClick={() => toggleCompare(stock.symbol)}

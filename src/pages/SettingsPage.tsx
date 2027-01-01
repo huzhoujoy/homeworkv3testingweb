@@ -62,10 +62,10 @@ export function SettingsPage() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="font-medium text-[var(--text-primary)]">涨跌配色习惯</div>
-              <div className="text-[11.5px] text-[var(--text-muted)]">全站数字与图表同步切换</div>
+              <div className="text-[11.5px] text-[var(--text-muted)]">全站数字、热力图、桑基图同步按「利多/正向=绿，利空/负向=红」着色</div>
             </div>
             <div className="flex p-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
-              {([['green_up', '绿涨红跌'], ['red_up', '红涨绿跌']] as [ColorConvention, string][]).map(([k, lbl]) => (
+              {([['green_up', '利多绿·利空红'], ['red_up', '红涨绿跌']] as [ColorConvention, string][]).map(([k, lbl]) => (
                 <button
                   key={k}
                   type="button"

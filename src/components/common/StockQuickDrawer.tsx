@@ -1,4 +1,4 @@
-import { ArrowRight, GitCompare, Star, X } from 'lucide-react';
+import { ArrowRight, GitCompare, X } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -169,19 +169,6 @@ export function StockQuickDrawer() {
 
         {/* Action Footer */}
         <div className="px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => toggleWatchlist(stock.symbol)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-[12px] font-medium border transition-colors cursor-pointer ${
-              isWatched
-                ? 'border-[var(--sig-warn)] text-[var(--sig-warn)] bg-[var(--sig-warn-bg)]'
-                : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <Star className="w-3.5 h-3.5" fill={isWatched ? 'currentColor' : 'none'} />
-            <span>{isWatched ? '已自选' : '加自选'}</span>
-          </button>
-
           <button
             type="button"
             onClick={() => toggleCompare(stock.symbol)}

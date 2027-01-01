@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, GitCompare, Star, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, GitCompare, X } from 'lucide-react';
 import { MOCK_TODAY_EVENTS } from '../../data/mockToday';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
@@ -305,19 +305,6 @@ export function PulseStockDrawer() {
 
         {/* Footer Actions */}
         <div className="px-4 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => toggleWatchlist(stock.symbol)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11.5px] font-medium border cursor-pointer ${
-              isWatched
-                ? 'border-[var(--sig-warn)] text-[var(--sig-warn)] bg-[var(--sig-warn-bg)]'
-                : 'border-[var(--border-strong)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <Star className="w-3.5 h-3.5" fill={isWatched ? 'currentColor' : 'none'} />
-            <span>{isWatched ? '已自选' : '自选'}</span>
-          </button>
-
           <button
             type="button"
             onClick={() => toggleCompare(stock.symbol)}

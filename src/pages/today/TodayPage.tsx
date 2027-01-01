@@ -1,38 +1,52 @@
-import { useMemo, useState } from 'react';
-import { CheckCheck } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { MOCK_TODAY_EVENTS, TODAY_DATA_SOURCES } from '../../data/mockToday';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
-import type { TodayCategoryTab, TodaySourceType } from '../../types/investment';
+import type { EventItem, TodayCategoryTab, TodaySourceType } from '../../types/investment';
 import {
   countTodayByCategoryTab,
   extractAvailableSectors,
   filterEventsByCategoryTab,
   filterTodayEvents,
 } from '../../utils/today';
-import { TodaySectorHeatmap } from './TodaySectorHeatmap';
+import { EventFlowSankey } from '../../components/portfolio/EventFlowSankey';
+import { useVisibleSymbols } from './TodayDimensionView';
+import { NewsSection, VolumeSectorTable, VolumeTreemapSection } from './TodayCoreSections';
+import {
+  AiDigestSection,
+  MacroNewsSection,
+  NewsChannelBar,
+  TweetsSection,
+  type NewsChannelId,
+} from './TodayNewsChannels';
 import { TodayTerminalTable } from './TodayTerminalTable';
 import { SOURCE_LABELS } from './TodayTimeline';
 
 const CATEGORY_TABS: { id: TodayCategoryTab; label: string }[] = [
-  { id: 'all', label: '全部' },
-  { id: 'trade', label: '交易异动' },
-  { id: 'business', label: '经营情报' },
-  { id: 'expectation', label: '预期变化' },
-  { id: 'chips', label: '筹码变化' },
-  { id: 'opinion', label: '投资观点' },
-  { id: 'archived', label: '归档' },
+  { id: 'all', label: '总览' },
+  { id: 'opportunity', label: '资讯' },
 ];
+
+function normalizeTodayTab(raw: TodayCategoryTab): TodayCategoryTab {
+  if (raw === 'archived') return 'archived';
+  if (raw === 'opportunity') return 'opportunity';
+  return 'all';
+}
+
+function mapTodaySourceTypeToEventType(t: TodaySourceType): EventItem['type'] {
+  if (t === 'estimate') return '盈利预期';
+  if (t === 'volume') return '异常放量';
+  if (t === '13f') return '13F机构';
+  if (t === 'form4') return '内部人交易';
+  if (t === 'filing') return '财报指引';
+  if (t === 'news') return '公司新闻';
+  return '需求变化';
+}
 
 export function TodayPage() {
   const viewMode = useAppStore((s) => s.viewMode); // 'pulse' = 热力图, 'data' = 表格
   const market = useAppStore((s) => s.market);
-  const categoryTab = useAppStore((s) => s.todayCategoryTab);
   const setCategoryTab = useAppStore((s) => s.setTodayCategoryTab);
-  const todayOnlyUnread = useAppStore((s) => s.todayOnlyUnread);
-  const setTodayOnlyUnread = useAppStore((s) => s.setTodayOnlyUnread);
-  const todayOnlyMajor = useAppStore((s) => s.todayOnlyMajor);
-  const setTodayOnlyMajor = useAppStore((s) => s.setTodayOnlyMajor);
   const todayScope = useAppStore((s) => s.todayScope);
   const setTodayScope = useAppStore((s) => s.setTodayScope);
   const sectorFilter = useAppStore((s) => s.todaySectorFilter);
@@ -45,11 +59,17 @@ export function TodayPage() {
   const archivedEventIds = useAppStore((s) => s.archivedEventIds);
   const restoreEvent = useAppStore((s) => s.restoreEvent);
   const clearArchivedEvents = useAppStore((s) => s.clearArchivedEvents);
-  const markEventsRead = useAppStore((s) => s.markEventsRead);
   const watchlist = useAppStore((s) => s.watchlist);
   const openPulseDrawer = useAppStore((s) => s.openPulseDrawer);
 
   const [showSources, setShowSources] = useState(false);
+  const [newsChannel, setNewsChannel] = useState<NewsChannelId>('pick');
+  const visibleSymbols = useVisibleSymbols();
+  // 资讯页不按持仓/行业过滤，只用当前市场口径（持仓相关用「持仓」标记提示）
+  const newsVisibleSymbols = useVisibleSymbols({ ignoreHoldingScope: true });
+  const rawCategoryTab = useAppStore((s) => s.todayCategoryTab);
+  const categoryTab = normalizeTodayTab(rawCategoryTab);
+  const setViewMode = useAppStore((s) => s.setViewMode);
 
   const allStocks = useMemo(() => dataService.getStocks('ALL'), []);
   const stockMap = useMemo(() => {
@@ -63,7 +83,7 @@ export function TodayPage() {
   );
 
   const effectiveScope: 'ALL' | 'US' | 'CN' | 'holding' | 'watchlist' = useMemo(() => {
-    if (todayScope === 'holding' || todayScope === 'watchlist') return todayScope;
+    if (todayScope === 'holding') return todayScope;
     return market;
   }, [todayScope, market]);
 
@@ -74,8 +94,8 @@ export function TodayPage() {
         lastVisitIso,
         readIds: readEventIds,
         onlyNew: false,
-        onlyUnread: todayOnlyUnread,
-        onlyMajor: todayOnlyMajor,
+        onlyUnread: false,
+        onlyMajor: false,
         scope: effectiveScope,
         direction: 'ALL',
         watchlist,
@@ -83,7 +103,7 @@ export function TodayPage() {
         sourceFilter: 'ALL',
         empty13F: todayEmpty13FDemo,
       }),
-    [lastVisitIso, readEventIds, todayOnlyUnread, todayOnlyMajor, effectiveScope, watchlist, holdingSymbols, todayEmpty13FDemo],
+    [lastVisitIso, readEventIds, effectiveScope, watchlist, holdingSymbols, todayEmpty13FDemo],
   );
 
   const marketScopedEvents = useMemo(() => {
@@ -99,25 +119,11 @@ export function TodayPage() {
     [marketScopedEvents, archivedSet],
   );
 
-  // 归档页签：忽略未读/重要筛选，按当前范围与市场取 24h 事件中的已归档项
-  const archivedEvents = useMemo(() => {
-    if (archivedSet.size === 0) return [];
-    const scoped = filterTodayEvents(MOCK_TODAY_EVENTS, {
-      window: '24h',
-      lastVisitIso,
-      readIds: readEventIds,
-      onlyNew: false,
-      onlyUnread: false,
-      onlyMajor: false,
-      scope: effectiveScope,
-      direction: 'ALL',
-      watchlist,
-      holdingSymbols,
-      sourceFilter: 'ALL',
-      empty13F: false,
-    }).filter((e) => (market === 'ALL' ? true : e.markets.includes(market)));
-    return scoped.filter((e) => archivedSet.has(e.id));
-  }, [archivedSet, effectiveScope, lastVisitIso, readEventIds, watchlist, holdingSymbols, market]);
+  // 归档页签：展示全部已归档事件（不受 24h 窗口和市场范围限制，随时可恢复）
+  const archivedEvents = useMemo(
+    () => MOCK_TODAY_EVENTS.filter((e) => archivedSet.has(e.id)),
+    [archivedSet],
+  );
 
   const tabCounts = useMemo(
     () => countTodayByCategoryTab(activeEvents, readEventIds),
@@ -145,7 +151,98 @@ export function TodayPage() {
     return list;
   }, [activeEvents, archivedEvents, categoryTab, typeFilter, sectorFilter, stockMap]);
 
-  const isHeatmap = viewMode === 'pulse';
+  // 统一收敛当前市场/范围可见标的，避免美股视图下混进 A 股代码（如 300308.SZ）
+  const scopedEvents = useMemo(
+    () =>
+      sharedFilteredEvents
+        .map((ev) => ({ ...ev, symbols: visibleSymbols(ev) }))
+        .filter((ev) => ev.symbols.length > 0),
+    [sharedFilteredEvents, visibleSymbols],
+  );
+
+  const isGraphMode = viewMode === 'pulse';
+
+  // 「资讯」独立资讯池：全市场 + 当前市场口径，不受总览的「持仓 / 行业 / 事件类型」筛选影响
+  const newsEvents = useMemo(() => {
+    const base = filterTodayEvents(MOCK_TODAY_EVENTS, {
+      window: '24h',
+      lastVisitIso,
+      readIds: readEventIds,
+      onlyNew: false,
+      onlyUnread: false,
+      onlyMajor: false,
+      scope: market,
+      direction: 'ALL',
+      watchlist,
+      holdingSymbols,
+      sourceFilter: 'ALL',
+      empty13F: todayEmpty13FDemo,
+    });
+    const marketScoped = market === 'ALL' ? base : base.filter((e) => e.markets.includes(market));
+    return marketScoped
+      .filter((e) => !archivedSet.has(e.id) && e.sourceType !== 'volume')
+      .map((ev) => ({ ...ev, symbols: newsVisibleSymbols(ev) }))
+      .filter((ev) => ev.symbols.length > 0);
+  }, [
+    market,
+    lastVisitIso,
+    readEventIds,
+    watchlist,
+    holdingSymbols,
+    todayEmpty13FDemo,
+    archivedSet,
+    newsVisibleSymbols,
+  ]);
+
+  const sectorBySymbol = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const s of allStocks) m.set(s.symbol, s.sector);
+    return m;
+  }, [allStocks]);
+
+  const nameBySymbol = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const s of allStocks) m.set(s.symbol, s.name);
+    return m;
+  }, [allStocks]);
+
+  const nameOfSymbol = useCallback(
+    (sym: string) => nameBySymbol.get(sym) ?? sym,
+    [nameBySymbol],
+  );
+
+  const sankeyEvents = useMemo<EventItem[]>(() => {
+    const out: EventItem[] = [];
+    for (const ev of scopedEvents) {
+      const impact: EventItem['impact'] =
+        ev.direction === 'positive'
+          ? 'positive'
+          : ev.direction === 'negative'
+            ? 'negative'
+            : 'neutral';
+      for (const sym of ev.symbols) {
+        const st = stockMap.get(sym);
+        if (!st) continue;
+        const symMarket = effectiveScope === 'US' || effectiveScope === 'CN' || effectiveScope === 'ALL' ? effectiveScope : market;
+        if (symMarket !== 'ALL' && st.market !== symMarket) continue;
+        if (effectiveScope === 'holding' && !holdingSymbols.has(sym)) continue;
+        out.push({
+          id: `${ev.id}-${sym}`,
+          symbol: sym,
+          stockName: st?.name ?? sym,
+          market: st?.market ?? ev.markets[0] ?? 'US',
+          timestamp: ev.effectiveTimeIso,
+          type: mapTodaySourceTypeToEventType(ev.sourceType),
+          title: ev.title,
+          fact: ev.title,
+          deltaText: ev.deltaHighlight || '',
+          impact,
+          affectedMetric: ev.categoryTag || '',
+        });
+      }
+    }
+    return out;
+  }, [scopedEvents, stockMap, effectiveScope, market, holdingSymbols, watchlist]);
 
   return (
     <div className="px-4 py-3 space-y-3 max-w-[1680px] mx-auto">
@@ -175,9 +272,6 @@ export function TodayPage() {
                   {t.id === 'archived' && archivedCount > 0 && (
                     <span className="font-mono-num text-[11px] text-[var(--text-muted)]">{archivedCount}</span>
                   )}
-                  {stats.unread > 0 && (
-                    <span className="w-1 h-1 rounded-full bg-[var(--accent)] opacity-80" title={`${stats.unread} 条未读`} />
-                  )}
                   {active && (
                     <span className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[var(--text-primary)]" />
                   )}
@@ -187,112 +281,90 @@ export function TodayPage() {
           </nav>
         </div>
 
-        <span className="text-[11px] text-[var(--text-muted)] pb-2 whitespace-nowrap hidden sm:inline">
-          近24小时
-        </span>
+        <div className="flex items-center gap-3 pb-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCategoryTab('archived')}
+            className={`text-[11.5px] cursor-pointer whitespace-nowrap transition-colors ${
+              categoryTab === 'archived'
+                ? 'text-[var(--text-primary)] font-medium'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            归档{archivedEvents.length > 0 ? ` (${archivedEvents.length})` : ''}
+          </button>
+          <span className="text-[11px] text-[var(--text-muted)] whitespace-nowrap hidden sm:inline">近24小时</span>
+        </div>
       </div>
 
-      {/* Row 2: Borderless Quiet Filters */}
+      {/* Row 2: Borderless Quiet Filters（「资讯」页不展示 全市场/持仓、行业、类型 筛选） */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-[12px]">
         <div className="flex flex-wrap items-center gap-4">
-          {/* Scope */}
-          <div className="flex items-center gap-3">
-            {(
-              [
-                ['ALL', '全市场'],
-                ['holding', '持仓'],
-                ['watchlist', '自选'],
-              ] as const
-            ).map(([k, lbl]) => {
-              const active =
-                k === 'ALL'
-                  ? todayScope !== 'holding' && todayScope !== 'watchlist'
-                  : todayScope === k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setTodayScope(k === 'ALL' ? market : k)}
-                  className={`cursor-pointer whitespace-nowrap transition-colors ${
-                    active
-                      ? 'text-[var(--text-primary)] font-medium'
-                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                  }`}
+          {categoryTab !== 'opportunity' && (
+            <>
+              {/* Scope */}
+              <div className="flex items-center gap-3">
+                {(
+                  [
+                    ['ALL', '全市场'],
+                    ['holding', '持仓'],
+                  ] as const
+                ).map(([k, lbl]) => {
+                  const active = k === 'ALL' ? todayScope !== 'holding' : todayScope === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setTodayScope(k === 'ALL' ? market : k)}
+                      className={`cursor-pointer whitespace-nowrap transition-colors ${
+                        active
+                          ? 'text-[var(--text-primary)] font-medium'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Sector lightweight select */}
+              <select
+                aria-label="行业筛选"
+                value={sectorFilter}
+                onChange={(e) => setSectorFilter(e.target.value)}
+                className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer max-w-[96px] truncate"
+              >
+                <option value="ALL">全部行业</option>
+                {availableSectors.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec}
+                  </option>
+                ))}
+              </select>
+
+              {/* Event Type lightweight select — 仅在「全部 / 归档」下展示，维度页签使用各自专属口径 */}
+              {(categoryTab === 'all' || categoryTab === 'archived') && (
+                <select
+                  aria-label="事件类型筛选"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value as TodaySourceType | 'ALL')}
+                  className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer pr-1"
                 >
-                  {lbl}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Sector lightweight select */}
-          <select
-            aria-label="行业筛选"
-            value={sectorFilter}
-            onChange={(e) => setSectorFilter(e.target.value)}
-            className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer max-w-[96px] truncate"
-          >
-            <option value="ALL">全部行业</option>
-            {availableSectors.map((sec) => (
-              <option key={sec} value={sec}>
-                {sec}
-              </option>
-            ))}
-          </select>
-
-          {/* Event Type lightweight select */}
-          <select
-            aria-label="事件类型筛选"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value as TodaySourceType | 'ALL')}
-            className="bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer pr-1"
-          >
-            <option value="ALL">全部类型</option>
-            {(Object.keys(SOURCE_LABELS) as TodaySourceType[]).map((st) => (
-              <option key={st} value={st}>
-                {SOURCE_LABELS[st]}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            aria-pressed={todayOnlyMajor}
-            onClick={() => setTodayOnlyMajor(!todayOnlyMajor)}
-            className={`cursor-pointer whitespace-nowrap transition-colors ${
-              todayOnlyMajor
-                ? 'text-[var(--accent)] font-medium'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            重要
-          </button>
-          <button
-            type="button"
-            aria-pressed={todayOnlyUnread}
-            onClick={() => setTodayOnlyUnread(!todayOnlyUnread)}
-            className={`cursor-pointer whitespace-nowrap transition-colors ${
-              todayOnlyUnread
-                ? 'text-[var(--accent)] font-medium'
-                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            未读
-          </button>
+                  <option value="ALL">全部类型</option>
+                  {(Object.keys(SOURCE_LABELS) as TodaySourceType[]).map((st) => (
+                    <option key={st} value={st}>
+                      {SOURCE_LABELS[st]}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </>
+          )}
         </div>
 
         {/* Right: Quiet Actions & Honest Mock Status */}
         <div className="flex items-center gap-3 text-[11.5px] text-[var(--text-muted)] shrink-0">
-          <button
-            type="button"
-            onClick={() => markEventsRead(sharedFilteredEvents.map((e) => e.id))}
-            title="全部标为已读"
-            aria-label="全部标为已读"
-            className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] cursor-pointer transition-colors"
-          >
-            <CheckCheck className="w-3.5 h-3.5" />
-          </button>
-
           <div className="relative">
             <button
               type="button"
@@ -343,32 +415,94 @@ export function TodayPage() {
 
       {categoryTab === 'archived' && archivedEvents.length > 0 && (
         <div className="flex items-center justify-between text-[11.5px] text-[var(--text-muted)]">
-          <span>已删除（归档）{archivedEvents.length} 条，仅保留在此处</span>
+          <span>已归档 {archivedEvents.length} 条消息（点击左侧恢复图标即可还原）</span>
           <button
             type="button"
             onClick={clearArchivedEvents}
             className="hover:text-[var(--text-primary)] cursor-pointer transition-colors"
           >
-            清空归档
+            全部恢复
           </button>
         </div>
       )}
 
-      {/* Main Content */}
-      {isHeatmap ? (
-        <TodaySectorHeatmap
-          events={sharedFilteredEvents}
-          categoryTab={categoryTab}
-          onOpenDetail={openPulseDrawer}
-        />
-      ) : (
+      {/* Main Content —— 一级 6 Tab 与两组 图形/表格 保持不动，内部只保留：传导桑基、放量信息、新闻相关 */}
+      {categoryTab === 'archived' ? (
         <TodayTerminalTable
           events={sharedFilteredEvents}
-          categoryTab={categoryTab}
-          archivedMode={categoryTab === 'archived'}
+          categoryTab="archived"
+          archivedMode
           onRestoreEvent={restoreEvent}
           onOpenDetail={openPulseDrawer}
         />
+      ) : categoryTab === 'opportunity' ? (
+        <div className="space-y-3">
+          <NewsChannelBar value={newsChannel} onChange={setNewsChannel} />
+          {newsChannel === 'pick' && (
+            <AiDigestSection
+              events={newsEvents}
+              market={market}
+              nameOf={nameOfSymbol}
+              holdingSymbols={holdingSymbols}
+              onOpenStock={openPulseDrawer}
+            />
+          )}
+          {newsChannel === 'finance' &&
+            (isGraphMode ? (
+              <NewsSection
+                events={newsEvents}
+                title="财经"
+                holdingSymbols={holdingSymbols}
+                onOpenStock={openPulseDrawer}
+              />
+            ) : (
+              <TodayTerminalTable
+                events={newsEvents}
+                categoryTab="opportunity"
+                holdingMark
+                ignoreScope
+                onOpenDetail={openPulseDrawer}
+              />
+            ))}
+          {newsChannel === 'macro' && <MacroNewsSection market={market} />}
+          {newsChannel === 'x' && (
+            <TweetsSection holdingSymbols={holdingSymbols} onOpenStock={openPulseDrawer} />
+          )}
+        </div>
+      ) : !isGraphMode ? (
+        <div className="space-y-4">
+          {categoryTab === 'all' && (
+            <VolumeSectorTable events={scopedEvents} onOpenStock={openPulseDrawer} />
+          )}
+          <TodayTerminalTable
+            events={scopedEvents}
+            categoryTab={categoryTab}
+            onOpenDetail={openPulseDrawer}
+          />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* 1. 板块放量大方块图 */}
+          <VolumeTreemapSection events={scopedEvents} onOpenStock={openPulseDrawer} />
+
+          {/* 2. 市场事件传导桑基 */}
+          <section className="space-y-2">
+            <h2
+              className="text-[14px] font-semibold text-[var(--text-primary)] cursor-default"
+              title="近24小时：事件类型 → 板块（主线）→ 个股。绿为利多、红为利空、灰色虚线为中性/待确认；悬停整图或连线查看详情。"
+            >
+              市场事件传导桑基
+            </h2>
+            <EventFlowSankey
+              events={sankeyEvents}
+              sectorBySymbol={sectorBySymbol}
+              nameBySymbol={nameBySymbol}
+              onOpenDetail={() => setViewMode('data')}
+              height={450}
+              minimal
+            />
+          </section>
+        </div>
       )}
     </div>
   );

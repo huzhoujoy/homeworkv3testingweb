@@ -12,6 +12,7 @@ interface EventFlowSankeyProps {
   nameBySymbol: Map<string, string>;
   onOpenDetail: () => void;
   height?: number;
+  minimal?: boolean;
 }
 
 /**
@@ -24,6 +25,7 @@ export function EventFlowSankey({
   nameBySymbol,
   onOpenDetail,
   height = 430,
+  minimal = false,
 }: EventFlowSankeyProps) {
   const theme = useAppStore((s) => s.theme);
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
@@ -43,9 +45,11 @@ export function EventFlowSankey({
       onSelectNode={setSelectedNode}
       onStockClick={() => onOpenDetail()}
       testId="portfolio-event-sankey"
-      emptyText="当前持仓暂无相关事件"
-      inflowLegend="＋ 正向事件（利多）"
-      outflowLegend="－ 负向 · 风险事件"
+      emptyText="当前筛选条件下暂无相关事件"
+      inflowLegend="＋ 利多 / 正向"
+      outflowLegend="－ 利空 / 负向"
+      missingLegend="中性 / 待确认"
+      minimal={minimal}
     />
   );
 }

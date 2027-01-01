@@ -11,6 +11,10 @@ interface TodayTerminalTableProps {
   categoryTab: TodayCategoryTab;
   /** 归档页签：事件均为已删除项，操作为「恢复」 */
   archivedMode?: boolean;
+  /** 在事件行打「持仓」标记（命中当前持仓标的时） */
+  holdingMark?: boolean;
+  /** 忽略总览的「持仓」范围筛选（资讯页独立口径） */
+  ignoreScope?: boolean;
   onRestoreEvent?: (id: string) => void;
   onOpenDetail: (symbol: string) => void;
 }
@@ -35,7 +39,7 @@ const DEFAULT_COLS = {
   time: true,
   sector: true,
   type: true,
-  beforeAfter: true,
+  beforeAfter: false,
   direction: true,
   irrDelta: true,
   source: false,
@@ -45,6 +49,8 @@ export function TodayTerminalTable({
   events,
   categoryTab,
   archivedMode = false,
+  holdingMark = false,
+  ignoreScope = false,
   onRestoreEvent,
   onOpenDetail,
 }: TodayTerminalTableProps) {
@@ -56,6 +62,9 @@ export function TodayTerminalTable({
   const markEventRead = useAppStore((s) => s.markEventRead);
   const sectorFilter = useAppStore((s) => s.todaySectorFilter);
   const setSectorFilter = useAppStore((s) => s.setTodaySectorFilter);
+  const market = useAppStore((s) => s.market);
+  const todayScope = useAppStore((s) => s.todayScope);
+  const watchlist = useAppStore((s) => s.watchlist);
 
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('importance');
@@ -113,11 +122,22 @@ export function TodayTerminalTable({
     });
   }, [events, query, sortKey, sortDir, stockMap]);
 
+  const holdingSet = useMemo(
+    () => new Set(dataService.getStocks('ALL').filter((s) => s.currentWeightPct > 0).map((s) => s.symbol)),
+    [],
+  );
+
   const stockRows = useMemo(() => {
+    const scope = ignoreScope ? 'ALL' : todayScope;
+    const holdSet = holdingSet;
+    const mktFilter = scope === 'US' || scope === 'CN' ? scope : market;
     const map = new Map<string, TodayEvent[]>();
     for (const ev of searchedEvents) {
       for (const sym of ev.symbols) {
-        if (!stockMap.has(sym)) continue;
+        const st = stockMap.get(sym);
+        if (!st) continue;
+        if (mktFilter !== 'ALL' && st.market !== mktFilter) continue;
+        if (scope === 'holding' && !holdSet.has(sym)) continue;
         const arr = map.get(sym) ?? [];
         arr.push(ev);
         map.set(sym, arr);
@@ -151,7 +171,7 @@ export function TodayTerminalTable({
       if (sortKey === 'volumeRatio') return (a.maxVolRatio - b.maxVolRatio) * dir;
       return (a.maxImportance - b.maxImportance) * dir;
     });
-  }, [searchedEvents, stockMap, readSet, sortKey, sortDir]);
+  }, [searchedEvents, stockMap, readSet, sortKey, sortDir, market, todayScope, watchlist, holdingSet, ignoreScope]);
 
   const thCls = 'group py-2.5 px-2.5 font-normal whitespace-nowrap cursor-pointer hover:text-[var(--text-primary)] select-none';
 
@@ -232,7 +252,6 @@ export function TodayTerminalTable({
                       ['time', '时间'],
                       ['sector', '行业'],
                       ['type', '类型'],
-                      ['beforeAfter', '变化前后'],
                       ['direction', '方向'],
                       ['irrDelta', 'IRR变化'],
                       ['source', '来源'],
@@ -325,6 +344,14 @@ export function TodayTerminalTable({
                             <span className="ml-2 font-mono-num text-[11px] text-[var(--text-muted)]">
                               {row.symbol}
                             </span>
+                            {holdingMark && holdingSet.has(row.symbol) && (
+                              <span
+                                title="与当前持仓相关"
+                                className="ml-1.5 px-1 py-0 rounded bg-[var(--accent)]/10 text-[var(--accent)] text-[10px] font-medium align-middle"
+                              >
+                                持仓
+                              </span>
+                            )}
                           </button>
                         </td>
                         {cols.sector && (
@@ -389,8 +416,8 @@ export function TodayTerminalTable({
                                         e.stopPropagation();
                                         archiveEvent(ev.id);
                                       }}
-                                      title="删除（移入归档）"
-                                      aria-label={`删除 ${ev.title}`}
+                                      title="归档"
+                                      aria-label={`归档 ${ev.title}`}
                                       className="p-0.5 -ml-1 rounded text-[var(--text-muted)] opacity-55 hover:opacity-100 hover:text-[var(--sig-red)] cursor-pointer shrink-0"
                                     >
                                       <Archive className="w-3 h-3" />
@@ -436,12 +463,6 @@ export function TodayTerminalTable({
                 <th className={thCls} onClick={() => toggleSort('importance')}>
                   核心变化 {renderSortIcon('importance')}
                 </th>
-                {cols.beforeAfter && (
-                  <>
-                    <th className="py-2.5 px-2.5 font-normal text-right whitespace-nowrap">变化前</th>
-                    <th className="py-2.5 px-2.5 font-normal text-right whitespace-nowrap">变化后</th>
-                  </>
-                )}
                 {categoryTab === 'chips' && <th className="py-2.5 px-2.5 font-normal whitespace-nowrap">日期</th>}
                 {categoryTab === 'opinion' && <th className="py-2.5 px-2.5 font-normal whitespace-nowrap">声明</th>}
                 {cols.direction && <th className="py-2.5 px-2.5 font-normal whitespace-nowrap">方向</th>}
@@ -467,7 +488,6 @@ export function TodayTerminalTable({
                 </tr>
               ) : (
                 searchedEvents.map((ev) => {
-                  const ba = ev.beforeAfter?.[0];
                   const isUnread = !readSet.has(ev.id);
                   return (
                     <tr
@@ -476,7 +496,7 @@ export function TodayTerminalTable({
                         markEventRead(ev.id);
                         if (ev.symbols[0]) onOpenDetail(ev.symbols[0]);
                       }}
-                      className={`group/row hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer ${isUnread ? '' : 'opacity-65'}`}
+                      className="group/row hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer"
                     >
                       <td className="py-3 px-1.5 text-right whitespace-nowrap">
                         {archivedMode ? (
@@ -499,8 +519,8 @@ export function TodayTerminalTable({
                               e.stopPropagation();
                               archiveEvent(ev.id);
                             }}
-                            title="删除（移入归档）"
-                            aria-label={`删除 ${ev.title}`}
+                            title="归档"
+                            aria-label={`归档 ${ev.title}`}
                             className="inline-flex items-center justify-center p-1 rounded text-[var(--text-muted)] opacity-55 group-hover/row:opacity-100 hover:text-[var(--sig-red)] hover:bg-[var(--bg-hover)] focus:opacity-100 cursor-pointer transition-opacity"
                           >
                             <Archive className="w-3.5 h-3.5" />
@@ -509,6 +529,14 @@ export function TodayTerminalTable({
                       </td>
                       <td className="py-3 px-2.5 whitespace-nowrap font-mono-num text-[11.5px] text-[var(--text-primary)]">
                         {ev.symbols.slice(0, 2).join(', ') || '宏观'}
+                        {holdingMark && ev.symbols.some((sym) => holdingSet.has(sym)) && (
+                          <span
+                            title="与当前持仓相关"
+                            className="ml-1.5 px-1 py-0 rounded bg-[var(--accent)]/10 text-[var(--accent)] text-[10px] font-medium font-sans"
+                          >
+                            持仓
+                          </span>
+                        )}
                       </td>
                       {cols.sector && (
                         <td className="py-3 px-2.5 text-[12px] text-[var(--text-muted)] whitespace-nowrap">
@@ -523,16 +551,6 @@ export function TodayTerminalTable({
                       <td className="py-3 px-2.5 max-w-[280px]" title={ev.title}>
                         <div className="truncate text-[var(--text-primary)]">{ev.title}</div>
                       </td>
-                      {cols.beforeAfter && (
-                        <>
-                          <td className="py-3 px-2.5 font-mono-num text-[11.5px] text-right text-[var(--text-muted)] max-w-[110px] truncate" title={ba?.before ?? undefined}>
-                            {ba?.before ?? '—'}
-                          </td>
-                          <td className="py-3 px-2.5 font-mono-num text-[11.5px] text-right text-[var(--text-primary)] max-w-[160px] truncate" title={ba ? `${ba.after} (${ba.delta})` : ev.deltaHighlight}>
-                            {ba ? `${ba.after} (${ba.delta})` : ev.deltaHighlight}
-                          </td>
-                        </>
-                      )}
                       {categoryTab === 'chips' && (
                         <td className="py-3 px-2.5 font-mono-num text-[11px] text-[var(--sig-warn)] whitespace-nowrap">
                           {ev.txOrReportDate ?? (ev.isRoutinePlan ? '10b5-1' : '披露日')}

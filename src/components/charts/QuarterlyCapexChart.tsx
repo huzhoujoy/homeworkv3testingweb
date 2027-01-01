@@ -105,7 +105,7 @@ export function QuarterlyCapexChart() {
               `<div style="font-weight:600;margin-bottom:5px;">${s.sector} <span style="font-weight:400;color:${p.muted};font-size:11px;">${s.reportPeriod}</span></div>`,
               `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">本期资本开支</span><span style="font-family:IBM Plex Mono,monospace;">${fmtMoneyM(s.capexCurrUsdM, 'USD')}</span></div>`,
               `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">去年同期</span><span style="font-family:IBM Plex Mono,monospace;">${fmtMoneyM(s.capexPrevUsdM, 'USD')}</span></div>`,
-              `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">同比增减金额</span><span style="font-family:IBM Plex Mono,monospace;font-weight:600;color:${s.capexDeltaUsdM >= 0 ? (isDark ? '#F07178' : '#DC3C45') : (isDark ? '#3CD19F' : '#0E9F6E')};">${fmtSignedMoneyM(s.capexDeltaUsdM, 'USD')}</span></div>`,
+              `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">同比增减金额</span><span style="font-family:IBM Plex Mono,monospace;font-weight:600;color:${s.capexDeltaUsdM >= 0 ? (isDark ? '#3CD19F' : '#0E9F6E') : (isDark ? '#F07178' : '#DC3C45')};">${fmtSignedMoneyM(s.capexDeltaUsdM, 'USD')}</span></div>`,
               `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">资本开支同比</span><span style="font-family:IBM Plex Mono,monospace;">${fmtYoYPct(s.capexYoYPct)}</span></div>`,
               `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">单季营收同比</span><span style="font-family:IBM Plex Mono,monospace;">${fmtYoYPct(s.revYoYPct)}</span></div>`,
               `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">TTM CapEx / 营收</span><span style="font-family:IBM Plex Mono,monospace;">${s.ttmCapexToRevPct !== null ? `${s.ttmCapexToRevPct.toFixed(1)}%` : '—'}</span></div>`,
@@ -137,7 +137,7 @@ export function QuarterlyCapexChart() {
             `<div style="font-weight:600;margin-bottom:5px;">${s.symbol} ${s.name} <span style="font-weight:400;color:${p.muted};font-size:11px;">${s.reportPeriod}</span></div>`,
             `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">本期资本开支</span><span style="font-family:IBM Plex Mono,monospace;">${s.capexCurrOrigM !== null ? fmtMoneyM(s.capexCurrOrigM, origCurr) : '—'}</span></div>`,
             `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">去年同期</span><span style="font-family:IBM Plex Mono,monospace;">${s.capexPrevOrigM !== null ? fmtMoneyM(s.capexPrevOrigM, origCurr) : '—'}</span></div>`,
-            `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">同比增减金额</span><span style="font-family:IBM Plex Mono,monospace;font-weight:600;color:${(s.capexDeltaOrigM ?? 0) >= 0 ? (isDark ? '#F07178' : '#DC3C45') : (isDark ? '#3CD19F' : '#0E9F6E')};">${s.capexDeltaOrigM !== null ? fmtSignedMoneyM(s.capexDeltaOrigM, origCurr) : '—'}</span></div>`,
+            `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">同比增减金额</span><span style="font-family:IBM Plex Mono,monospace;font-weight:600;color:${(s.capexDeltaOrigM ?? 0) >= 0 ? (isDark ? '#3CD19F' : '#0E9F6E') : (isDark ? '#F07178' : '#DC3C45')};">${s.capexDeltaOrigM !== null ? fmtSignedMoneyM(s.capexDeltaOrigM, origCurr) : '—'}</span></div>`,
             `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">资本开支同比</span><span style="font-family:IBM Plex Mono,monospace;">${fmtYoYPct(s.capexYoYPct)}</span></div>`,
             `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">单季营收同比</span><span style="font-family:IBM Plex Mono,monospace;">${fmtYoYPct(s.revYoYPct)}</span></div>`,
             `<div style="display:flex;justify-content:space-between;gap:16px;"><span style="color:${p.muted};">TTM CapEx / 营收</span><span style="font-family:IBM Plex Mono,monospace;">${s.ttmCapexToRevPct !== null ? `${s.ttmCapexToRevPct.toFixed(1)}%` : '—'}</span></div>`,
@@ -199,7 +199,7 @@ export function QuarterlyCapexChart() {
           textBorderColor: p.panel,
           textBorderWidth: 2.5,
         },
-        labelLayout: { hideOverlap: true },
+        labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
         emphasis: {
           scale: 1.12,
           itemStyle: { opacity: 1 },
@@ -373,20 +373,20 @@ export function QuarterlyCapexChart() {
         </div>
       </div>
 
-      {/* Explicit legend (Red = increase, Green = decrease, area = |delta|) */}
+      {/* Explicit legend (Green = increase, Red = decrease, area = |delta|) */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-1 text-[11px] text-[var(--text-secondary)]">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
             <span
               className="inline-block w-2.5 h-2.5 rounded-full"
-              style={{ backgroundColor: isDark ? '#E0636B' : '#DC3C45' }}
+              style={{ backgroundColor: isDark ? '#2EB88A' : '#0E9F6E' }}
             />
             <span>资本开支增加</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span
               className="inline-block w-2.5 h-2.5 rounded-full"
-              style={{ backgroundColor: isDark ? '#2EB88A' : '#0E9F6E' }}
+              style={{ backgroundColor: isDark ? '#E0636B' : '#DC3C45' }}
             />
             <span>资本开支减少</span>
           </span>

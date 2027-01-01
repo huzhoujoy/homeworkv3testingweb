@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { EChartsOption } from 'echarts';
-import { AlertTriangle, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { AlertTriangle, Archive, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { EChartBox } from '../../components/common/EChartBox';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
@@ -216,24 +216,44 @@ export function TodayVolumeTab({ events, onSelectSymbol }: TabCommonProps) {
 }
 
 /* ==================== 3. 新闻事件 (Topic Clusters + Propagation SVG) ==================== */
-export function TodayNewsTab({ events, onSelectSymbol }: TabCommonProps) {
-  const newsEvents = useMemo(() => events.filter((e) => e.sourceType === 'news'), [events]);
+export function TodayNewsTab({
+  events,
+  onSelectSymbol,
+  sources = ['news'],
+  title = '新闻事件主题簇与传导链',
+}: TabCommonProps & { sources?: TodayEvent['sourceType'][]; title?: string }) {
+  const newsEvents = useMemo(
+    () => events.filter((e) => sources.includes(e.sourceType)),
+    [events, sources],
+  );
   const [selectedId, setSelectedId] = useState<string>(newsEvents[0]?.id ?? '');
   const active = newsEvents.find((e) => e.id === selectedId) ?? newsEvents[0];
+  const archiveEvent = useAppStore((s) => s.archiveEvent);
 
   if (newsEvents.length === 0) {
-    return <EmptyBlock title="当前窗口暂无新增重大新闻" subtitle="同源转载合并去重，无新闻时保持空白" />;
+    return (
+      <EmptyBlock
+        title="当前筛选范围内近24小时暂无相关新闻事件"
+        subtitle="同源转载合并去重，无新闻时保持空白，不以历史旧闻填充"
+      />
+    );
   }
+
+  const chainColor = active
+    ? active.direction === 'positive'
+      ? '#16A34A'
+      : active.direction === 'negative'
+        ? '#DC2626'
+        : '#8A94A6'
+    : '#4C9AFF';
 
   return (
     <div className="space-y-3">
-      <div className="terminal-panel p-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-[14px] font-semibold text-[var(--text-primary)]">
-            新闻事件主题簇与传导链
-          </h2>
+          <h3 className="text-[13.5px] font-semibold text-[var(--text-primary)]">{title}</h3>
           <p className="text-[11px] text-[var(--text-muted)]">
-            同源报道自动去重（如20家媒体转载同一公告 = 1个独立催化事件）
+            同源报道自动去重（如20家媒体转载同一事件 = 1个独立催化事件）· 点击标的节点穿透个股详情
           </p>
         </div>
       </div>
@@ -243,10 +263,17 @@ export function TodayNewsTab({ events, onSelectSymbol }: TabCommonProps) {
         {newsEvents.map((ev) => {
           const isSel = active?.id === ev.id;
           return (
-            <button
+            <div
               key={ev.id}
-              type="button"
+              role="button"
+              tabIndex={0}
               onClick={() => setSelectedId(ev.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedId(ev.id);
+                }
+              }}
               className={`text-left terminal-panel p-3 space-y-1.5 cursor-pointer transition-colors ${
                 isSel ? 'border-[var(--accent)] bg-[var(--accent-subtle)]/35' : 'hover:border-[var(--border-strong)]'
               }`}
@@ -261,9 +288,24 @@ export function TodayNewsTab({ events, onSelectSymbol }: TabCommonProps) {
               <p className="text-[11.5px] text-[var(--text-secondary)] line-clamp-2">{ev.summary}</p>
               <div className="flex items-center justify-between pt-1 text-[10.5px]">
                 <span className="text-[var(--text-muted)] truncate">{ev.sectors.join(' / ')}</span>
-                <span className={`font-mono-num font-semibold ${dirTone(ev.direction)}`}>{ev.deltaHighlight}</span>
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <span className={`font-mono-num font-semibold ${dirTone(ev.direction)}`}>{ev.deltaHighlight}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      archiveEvent(ev.id);
+                    }}
+                    title="归档这条新闻（移入「归档」Tab，可随时恢复）"
+                    aria-label={`归档 ${ev.title}`}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer transition-colors"
+                  >
+                    <Archive className="w-3 h-3" />
+                    <span>归档</span>
+                  </button>
+                </div>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -299,7 +341,7 @@ export function TodayNewsTab({ events, onSelectSymbol }: TabCommonProps) {
                     key={sym}
                     d={`M 510 95 C 570 95, 570 ${y}, 630 ${y}`}
                     fill="none"
-                    stroke={active.direction === 'negative' ? '#E05252' : '#2FA875'}
+                    stroke={chainColor}
                     strokeWidth="1.5"
                     markerEnd="url(#arrow-today)"
                   />
@@ -346,11 +388,11 @@ export function TodayNewsTab({ events, onSelectSymbol }: TabCommonProps) {
                       height="30"
                       rx="4"
                       fill="var(--bg-elevated)"
-                      stroke={active.direction === 'negative' ? '#E05252' : '#2FA875'}
+                      stroke={chainColor}
                       strokeWidth="1.2"
                     />
                     <text x="646" y={y + 19} fill="var(--text-primary)" fontSize="11.5" fontWeight="600">
-                      {sym} · {active.direction === 'negative' ? '承压影响' : '直接受益'}
+                      {sym} · {active.direction === 'negative' ? '承压影响' : active.direction === 'positive' ? '直接受益' : '关联关注'}
                     </text>
                   </g>
                 );

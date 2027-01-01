@@ -275,7 +275,11 @@ export const useAppStore = create<AppState>()(
       setTheme: (theme) => set({ theme }),
       toggleTheme: () => set({ theme: get().theme === 'dark' ? 'light' : 'dark' }),
       setColorConvention: (colorConvention) => set({ colorConvention }),
-      setMarket: (market) => set({ market }),
+      setMarket: (market) =>
+        set({
+          market,
+          todayScope: get().todayScope === 'holding' ? 'holding' : 'ALL',
+        }),
       setTimeWindow: (timeWindow) => set({ timeWindow }),
       setViewMode: (viewMode) => set({ viewMode, viewOverride: null, pulseDrawerSymbol: null }),
       setViewOverride: (viewOverride) => set({ viewOverride }),
@@ -323,11 +327,13 @@ export const useAppStore = create<AppState>()(
         }),
       clearCompare: () => set({ compareList: [] }),
       setPulseTab: (pulseTab) => set({ pulseTab }),
-      setPulseScope: (pulseScope) =>
-        set({
-          pulseScope,
-          market: pulseScope === 'US' || pulseScope === 'CN' ? pulseScope : get().market,
-        }),
+      setPulseScope: (pulseScope) => {
+        const next = pulseScope === 'watchlist' ? 'ALL' : pulseScope;
+        return set({
+          pulseScope: next,
+          market: next === 'US' || next === 'CN' ? next : get().market,
+        });
+      },
       setPulseSectorFilter: (pulseSectorFilter) => set({ pulseSectorFilter }),
       setPulseHierarchy: (pulseHierarchy) => set({ pulseHierarchy }),
       setPulseAreaWeight: (pulseAreaWeight) => set({ pulseAreaWeight }),
@@ -342,7 +348,7 @@ export const useAppStore = create<AppState>()(
       setGrowthTab: (growthTab) => set({ growthTab }),
       setReturnTab: (returnTab) => set({ returnTab }),
       setPricingTab: (pricingTab) => set({ pricingTab }),
-      setIrrTab: (irrTab) => set({ irrTab }),
+      setIrrTab: (irrTab) => set({ irrTab: irrTab === 'watchlist' ? 'all' : irrTab }),
       setPortfolioTab: (portfolioTab) => set({ portfolioTab }),
       setIrrVisibleColumns: (irrVisibleColumns) => set({ irrVisibleColumns }),
       updateConstraints: (next) =>
@@ -367,13 +373,15 @@ export const useAppStore = create<AppState>()(
         set({ todayCategoryTab, todayTypeFilter: 'ALL', todaySelectedSymbol: null }),
       setTodayWindow: (todayWindow) => set({ todayWindow }),
       setTodayOnlyNew: (todayOnlyNew) => set({ todayOnlyNew }),
-      setTodayOnlyUnread: (todayOnlyUnread) => set({ todayOnlyUnread }),
-      setTodayOnlyMajor: (todayOnlyMajor) => set({ todayOnlyMajor }),
-      setTodayScope: (todayScope) =>
-        set({
-          todayScope,
-          market: todayScope === 'US' || todayScope === 'CN' ? todayScope : get().market,
-        }),
+      setTodayOnlyUnread: () => set({ todayOnlyUnread: false }),
+      setTodayOnlyMajor: () => set({ todayOnlyMajor: false }),
+      setTodayScope: (todayScope) => {
+        const next = todayScope === 'watchlist' ? 'ALL' : todayScope;
+        return set({
+          todayScope: next,
+          market: next === 'US' || next === 'CN' ? next : get().market,
+        });
+      },
       setTodaySectorFilter: (todaySectorFilter) => set({ todaySectorFilter }),
       setTodayTypeFilter: (todayTypeFilter) => set({ todayTypeFilter }),
       setTodaySelectedSymbol: (todaySelectedSymbol) => set({ todaySelectedSymbol }),

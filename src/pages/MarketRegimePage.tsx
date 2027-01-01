@@ -41,12 +41,12 @@ export function MarketRegimePage() {
           return `${item.month} · ${item.phase}<br/>增长变化：${item.value[0]}<br/>通胀变化：${item.value[1]}`;
         },
       },
-      grid: { top: 28, left: 48, right: 34, bottom: 38 },
+      grid: { top: 44, left: 54, right: 34, bottom: 44 },
       xAxis: {
         type: 'value',
         name: '经济增长变化 →',
         nameLocation: 'middle',
-        nameGap: 24,
+        nameGap: 26,
         min: -1,
         max: 1,
         axisLine: { lineStyle: { color: p.muted } },
@@ -55,6 +55,8 @@ export function MarketRegimePage() {
       yAxis: {
         type: 'value',
         name: '通胀变化 ↑',
+        nameGap: 10,
+        nameTextStyle: { align: 'left' },
         min: -1,
         max: 1,
         axisLine: { lineStyle: { color: p.muted } },
@@ -91,18 +93,18 @@ export function MarketRegimePage() {
           })),
           markArea: {
             silent: true,
-            label: { color: p.muted, fontSize: 12, fontWeight: 'bold' },
+            label: { fontSize: 11.5, fontWeight: 600, distance: 10, padding: [3, 6], borderRadius: 3 },
             data: [
-              [{ xAxis: 0, yAxis: 0, itemStyle: { color: 'rgba(215,165,74,0.06)' }, name: '过热 (商品)' }, { xAxis: 1, yAxis: 1 }],
-              [{ xAxis: -1, yAxis: 0, itemStyle: { color: 'rgba(227,107,114,0.06)' }, name: '滞胀 (现金)' }, { xAxis: 0, yAxis: 1 }],
-              [{ xAxis: -1, yAxis: -1, itemStyle: { color: 'rgba(87,157,255,0.06)' }, name: '衰退 (债券)' }, { xAxis: 0, yAxis: 0 }],
-              [{ xAxis: 0, yAxis: -1, itemStyle: { color: 'rgba(50,184,144,0.07)' }, name: '复苏 (股票)' }, { xAxis: 1, yAxis: 0 }],
+              [{ xAxis: 0, yAxis: 0, itemStyle: { color: 'rgba(215,165,74,0.07)' }, name: '过热 (商品)', label: { position: 'insideTopRight', color: p.warn, backgroundColor: theme === 'dark' ? 'rgba(19,23,29,0.7)' : 'rgba(255,255,255,0.85)' } }, { xAxis: 1, yAxis: 1 }],
+              [{ xAxis: -1, yAxis: 0, itemStyle: { color: 'rgba(227,107,114,0.07)' }, name: '滞胀 (现金)', label: { position: 'insideTopLeft', color: p.red, backgroundColor: theme === 'dark' ? 'rgba(19,23,29,0.7)' : 'rgba(255,255,255,0.85)' } }, { xAxis: 0, yAxis: 1 }],
+              [{ xAxis: -1, yAxis: -1, itemStyle: { color: 'rgba(87,157,255,0.07)' }, name: '衰退 (债券)', label: { position: 'insideBottomLeft', color: p.accent, backgroundColor: theme === 'dark' ? 'rgba(19,23,29,0.7)' : 'rgba(255,255,255,0.85)' } }, { xAxis: 0, yAxis: 0 }],
+              [{ xAxis: 0, yAxis: -1, itemStyle: { color: 'rgba(50,184,144,0.08)' }, name: '复苏 (股票)', label: { position: 'insideBottomRight', color: p.green, backgroundColor: theme === 'dark' ? 'rgba(19,23,29,0.7)' : 'rgba(255,255,255,0.85)' } }, { xAxis: 1, yAxis: 0 }],
             ],
           },
         },
       ],
     };
-  }, [regime, p]);
+  }, [regime, p, theme]);
 
   const phasePerfOption: EChartsOption = useMemo(() => {
     const phases = regime.assetPerformanceByPhase;

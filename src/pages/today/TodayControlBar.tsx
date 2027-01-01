@@ -197,7 +197,6 @@ export function TodayControlBar({
                 ['CN', 'A股'],
                 ['US', '美股'],
                 ['holding', '我的持仓'],
-                ['watchlist', '自选股'],
               ] as const
             ).map(([k, lbl]) => (
               <button
@@ -220,8 +219,6 @@ export function TodayControlBar({
           {(
             [
               ['仅新增', todayOnlyNew, () => setTodayOnlyNew(!todayOnlyNew)],
-              ['仅未读', todayOnlyUnread, () => setTodayOnlyUnread(!todayOnlyUnread)],
-              ['仅重大', todayOnlyMajor, () => setTodayOnlyMajor(!todayOnlyMajor)],
             ] as const
           ).map(([lbl, active, onClick]) => (
             <button

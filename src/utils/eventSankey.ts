@@ -28,7 +28,9 @@ export function eventStrength(e: EventItem): number {
 }
 
 export function eventDirection(e: EventItem): FlowDirection {
-  return e.impact === 'negative' || e.impact === 'warning' ? 'outflow' : 'inflow';
+  if (e.impact === 'positive') return 'inflow';
+  if (e.impact === 'negative' || e.impact === 'warning') return 'outflow';
+  return 'missing'; // 中性 / 分歧事件不着绿也不着红
 }
 
 export interface BuildEventSankeyOptions {
@@ -39,13 +41,13 @@ export interface BuildEventSankeyOptions {
 }
 
 const DIR_LABEL: Record<FlowDirection, string> = {
-  inflow: '正向',
-  outflow: '负向/风险',
-  missing: '缺失',
+  inflow: '利多/正向',
+  outflow: '利空/负向',
+  missing: '中性/待确认',
 };
 
 /**
- * 事件传导桑基模型：事件类型 → 板块 → 个股；带宽 = 事件强度合计；方向 = 正向红 / 负向风险绿。
+ * 事件传导桑基模型：事件类型 → 板块 → 个股；带宽 = 事件强度合计；方向 = 利多绿 / 利空红 / 中性灰。
  */
 export function buildEventSankeyModel(
   events: EventItem[],
@@ -177,7 +179,7 @@ export function buildEventSankeyModel(
             {
               label: '方向',
               value: Array.from(dirs).map((d) => DIR_LABEL[d]).join(' / '),
-              tone: (Array.from(dirs)[0] === 'outflow' ? 'outflow' : 'inflow') as 'inflow' | 'outflow',
+              tone: (dirs.size === 1 && dirs.has('inflow') ? 'inflow' : dirs.size === 1 && dirs.has('outflow') ? 'outflow' : 'muted') as 'inflow' | 'outflow' | 'muted',
             },
           ]
         : []),
@@ -192,9 +194,9 @@ export function buildEventSankeyModel(
         value: `${e.fromLabel} → ${e.toLabel}`,
         tone: 'strong',
       },
-      { label: '方向', value: DIR_LABEL[e.direction], tone: e.direction === 'outflow' ? 'outflow' : 'inflow' },
+      { label: '方向', value: DIR_LABEL[e.direction], tone: e.direction === 'outflow' ? 'outflow' : e.direction === 'inflow' ? 'inflow' : 'muted' },
       { label: '事件数', value: `${e.events.length} 条`, tone: 'muted' },
-      { label: '强度合计', value: valueFormatter(e.value), tone: e.direction === 'outflow' ? 'outflow' : 'inflow' },
+      { label: '强度合计', value: valueFormatter(e.value), tone: e.direction === 'outflow' ? 'outflow' : e.direction === 'inflow' ? 'inflow' : 'muted' },
     ];
     if (top) {
       lines.push({ label: '主导事件', value: top.title, tone: 'muted' });
@@ -221,10 +223,10 @@ export function buildEventSankeyModel(
     columnOrder,
     metricLabel: '事件强度传导',
     formulaText: '带宽 = Σ 事件强度（由量化幅度推导）',
-    disclaimer: '带宽表示事件强度合计（非金额）；正向事件红、负向/风险事件绿；点击个股查看明细。',
-    periodInfo: `持仓相关事件 ${events.length} 条`,
+    disclaimer: '带宽表示事件强度合计（非金额）；利多/正向为绿、利空/负向为红、中性/待确认为灰；点击个股查看明细。',
+    periodInfo: `当前筛选相关事件 ${events.length} 条`,
     unitSuffix: '强度',
     valueFormatter,
-    hasMissingData: false,
+    hasMissingData: links.some((l) => l.direction === 'missing'),
   };
 }

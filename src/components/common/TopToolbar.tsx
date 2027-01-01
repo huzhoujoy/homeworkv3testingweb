@@ -3,7 +3,6 @@ import {
   GitCompare,
   Moon,
   Search,
-  Star,
   Sun,
 } from 'lucide-react';
 import { dataService } from '../../services/dataService';
@@ -94,11 +93,9 @@ export function TopToolbar() {
   const setSearchOpen = useAppStore((s) => s.setSearchOpen);
   const notificationsOpen = useAppStore((s) => s.notificationsOpen);
   const setNotificationsOpen = useAppStore((s) => s.setNotificationsOpen);
-  const watchlist = useAppStore((s) => s.watchlist);
   const compareList = useAppStore((s) => s.compareList);
   const setCompareDrawerOpen = useAppStore((s) => s.setCompareDrawerOpen);
   const navigate = useAppStore((s) => s.navigate);
-  const setIrrTab = useAppStore((s) => s.setIrrTab);
   const openStockDetail = useAppStore((s) => s.openStockDetail);
   const market = useAppStore((s) => s.market);
 
@@ -131,20 +128,6 @@ export function TopToolbar() {
       {/* Right group: solar term + quick entries + alerts + theme */}
       <div className="flex items-center gap-1.5 shrink-0">
         <SolarTermHeaderButton />
-        <button
-          type="button"
-          onClick={() => {
-            setIrrTab('watchlist');
-            navigate('expected-irr');
-          }}
-          title="查看自选股"
-          aria-label={`自选股 ${watchlist.length} 只`}
-          className="hidden lg:flex items-center gap-1 px-2 py-1 rounded text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Star className="w-3.5 h-3.5" />
-          <span className="font-mono-num">{watchlist.length}</span>
-        </button>
-
         <button
           type="button"
           onClick={() => setCompareDrawerOpen(true)}

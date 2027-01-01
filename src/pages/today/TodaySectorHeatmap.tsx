@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import type { EChartsOption } from 'echarts';
+import { EChartBox, getChartPalette } from '../../components/common/EChartBox';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
 import type {
@@ -8,7 +10,7 @@ import type {
   TodaySidebarFilter,
 } from '../../types/investment';
 import { fmtPct, fmtPp, getDirectionColorClass } from '../../utils/calculations';
-import { getPulseColor, squarifyTreemap } from '../../utils/pulse';
+import { getContrastTextColors, getPulseColor, getTreemapHeatColor, squarifyTreemap } from '../../utils/pulse';
 import {
   buildTodaySectorGroups,
   fmtRelativeTime,
@@ -23,18 +25,108 @@ interface TodaySectorHeatmapProps {
   onOpenDetail: (symbol: string) => void;
 }
 
-function getSemanticBg(
+function getBarSemanticColor(
   node: TodayAggregatedStockNode,
   conv: 'green_up' | 'red_up',
   isDark: boolean,
 ): string {
-  if (node.direction === 'pending') {
-    return isDark ? 'rgba(217, 164, 65, 0.42)' : 'rgba(217, 164, 65, 0.34)';
-  }
-  if (node.direction === 'neutral') {
-    return isDark ? '#252C36' : '#DCE2EA';
-  }
+  if (node.direction === 'pending') return isDark ? 'rgba(217, 164, 65, 0.55)' : 'rgba(217, 164, 65, 0.5)';
+  if (node.direction === 'neutral') return isDark ? '#3A4452' : '#CBD5E1';
   return getPulseColor(node.directionScore, conv, isDark, false);
+}
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+interface TilePresentation {
+  text: string;
+  colorScore: number;
+  intensity: number;
+}
+
+function computeTilePresentation(
+  node: TodayAggregatedStockNode,
+  categoryTab: TodayCategoryTab,
+  tradeMetric: 'volumeRatio' | 'turnover' | 'relStrength',
+  expMetric: 'epsRevision' | 'tamRevision' | 'irrDelta' | 'divergence',
+  colorMetric: TodayHeatmapMetric,
+  sharedPrimaryCount: number,
+): TilePresentation {
+  const dirSign = node.direction === 'positive' ? 1 : node.direction === 'negative' ? -1 : 0;
+  const epsPres = (): TilePresentation => {
+    const val = node.events.find((e) => typeof e.epsRevisionPct === 'number')?.epsRevisionPct ?? node.stock.epsRevision7D;
+    return {
+      text: `EPS ${val >= 0 ? '+' : ''}${val.toFixed(1)}%`,
+      colorScore: Math.abs(val) < 0.15 ? 0 : Math.sign(val) * 60,
+      intensity: Math.abs(val) < 0.15 ? 0 : clamp01(Math.abs(val) / 6),
+    };
+  };
+
+  if (categoryTab === 'trade') {
+    if (tradeMetric === 'volumeRatio') {
+      const vr = Math.max(...node.events.map((e) => e.volumeRatio ?? node.stock.volumeRatio));
+      return { text: `${vr.toFixed(1)}x`, colorScore: dirSign * 60, intensity: clamp01((vr - 1) / 2.8) };
+    }
+    if (tradeMetric === 'turnover') {
+      const tc = node.stock.turnoverChangePct;
+      return {
+        text: `成交 ${tc >= 0 ? '+' : ''}${tc.toFixed(0)}%`,
+        colorScore: Math.sign(tc) * 60,
+        intensity: clamp01(Math.abs(tc) / 55),
+      };
+    }
+    const rs = node.events.find((e) => typeof e.relStrengthPct === 'number')?.relStrengthPct ?? node.stock.relStrengthSectorPct;
+    return {
+      text: `强弱 ${rs >= 0 ? '+' : ''}${rs.toFixed(1)}%`,
+      colorScore: Math.sign(rs || dirSign) * 60,
+      intensity: clamp01(Math.abs(rs) / 15),
+    };
+  }
+
+  if (categoryTab === 'expectation') {
+    if (expMetric === 'epsRevision') return epsPres();
+    if (expMetric === 'tamRevision') {
+      const tamEv = node.events.find((e) => e.deltaHighlight?.includes('TAM'));
+      return tamEv
+        ? { text: tamEv.deltaHighlight, colorScore: dirSign * 60, intensity: clamp01(node.importanceMax / 100) }
+        : { text: `重要度 ${node.importanceMax}`, colorScore: 0, intensity: 0 };
+    }
+    if (expMetric === 'irrDelta') {
+      const irr = node.events.find((e) => typeof e.irrDeltaPp === 'number')?.irrDeltaPp ?? node.irrDeltaPp;
+      if (irr === null || irr === undefined) return { text: node.displayDelta, colorScore: 0, intensity: 0 };
+      return {
+        text: `IRR ${irr >= 0 ? '+' : ''}${irr.toFixed(1)}pp`,
+        colorScore: Math.sign(irr) * 60,
+        intensity: clamp01(Math.abs(irr) / 3.5),
+      };
+    }
+    return { text: node.displayDelta, colorScore: node.directionScore, intensity: 0.5 };
+  }
+
+  if (colorMetric === 'epsRevision') return epsPres();
+
+  // Importance-colored tabs: avoid repeating identical headline tags on many tiles
+  let text = node.displayDelta;
+  if (sharedPrimaryCount >= 3) {
+    const specific = node.events.find((e) => e.symbols.length === 1 && e.deltaHighlight);
+    text = specific?.deltaHighlight ?? `价${node.stock.priceChange1D >= 0 ? '+' : ''}${node.stock.priceChange1D.toFixed(1)}%`;
+  }
+  return {
+    text,
+    colorScore: dirSign * 60,
+    intensity: clamp01((node.importanceMax - 35) / 75),
+  };
+}
+
+function getTreemapTileBg(
+  node: TodayAggregatedStockNode,
+  pres: TilePresentation,
+  conv: 'green_up' | 'red_up',
+  isDark: boolean,
+): string {
+  if (node.direction === 'pending') {
+    return getTreemapHeatColor(10, 0.5, conv, isDark, true);
+  }
+  return getTreemapHeatColor(pres.colorScore, pres.intensity, conv, isDark);
 }
 
 function getDirTextColor(dir: TodayEvent['direction']): string {
@@ -62,7 +154,6 @@ export function TodaySectorHeatmap({
 }: TodaySectorHeatmapProps) {
   const theme = useAppStore((s) => s.theme);
   const conv = useAppStore((s) => s.colorConvention);
-  const watchlist = useAppStore((s) => s.watchlist);
   const readIds = useAppStore((s) => s.readEventIds);
   const sectorFilter = useAppStore((s) => s.todaySectorFilter);
   const setSectorFilter = useAppStore((s) => s.setTodaySectorFilter);
@@ -128,10 +219,165 @@ export function TodaySectorHeatmap({
     [activeEvents, allStocks, readIds, weightMetric, colorMetric, groupBy],
   );
 
+  const asideRef = useRef<HTMLElement | null>(null);
+  const sharedPrimaryCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of groups) {
+      for (const n of g.nodes) m.set(n.primary.id, (m.get(n.primary.id) ?? 0) + 1);
+    }
+    return m;
+  }, [groups]);
+  const tilePresMap = useMemo(() => {
+    const m = new Map<string, TilePresentation>();
+    for (const g of groups) {
+      for (const n of g.nodes) {
+        m.set(n.symbol, computeTilePresentation(n, categoryTab, tradeMetric, expMetric, colorMetric, sharedPrimaryCounts.get(n.primary.id) ?? 1));
+      }
+    }
+    return m;
+  }, [groups, categoryTab, tradeMetric, expMetric, colorMetric, sharedPrimaryCounts]);
+  const areaCaption =
+    weightMetric === 'count'
+      ? '面积 · 事件数'
+      : weightMetric === 'turnover'
+        ? '面积 · 成交额变化'
+        : weightMetric === 'relStrength'
+          ? '面积 · 相对强弱'
+          : weightMetric === 'volumeRatio'
+            ? '面积 · 放量倍数'
+            : weightMetric === 'tamRevision'
+              ? '面积 · TAM修正权重'
+              : '面积 · 重要度';
+
+  const handleSelectSymbolFromMap = (sym: string) => {
+    const next = selectedSymbol === sym ? null : sym;
+    setSelectedSymbol(next);
+    if (next && typeof window !== 'undefined' && window.innerWidth < 768) {
+      setTimeout(() => asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
+    }
+  };
+
   const sectorRects = useMemo(
     () => squarifyTreemap(groups.map((g) => ({ item: g, value: g.totalWeight })), 0, 0, 100, 100),
     [groups],
   );
+
+  // Trade tab + 放量 metric renders as a sorted bar chart instead of treemap
+  const isVolumeBar = categoryTab === 'trade' && tradeMetric === 'volumeRatio';
+  const volumeBarItems = useMemo(() => {
+    if (!isVolumeBar) return [];
+    return groups
+      .flatMap((g) => g.nodes)
+      .map((node) => {
+        const vr = Math.max(...node.events.map((e) => e.volumeRatio ?? node.stock.volumeRatio));
+        return { node, vr: Number.isFinite(vr) && vr > 0 ? vr : 1 };
+      })
+      .sort((a, b) => b.vr - a.vr);
+  }, [groups, isVolumeBar]);
+
+  const volumeBarOption = useMemo<EChartsOption>(() => {
+    const pal = getChartPalette(isDark ? 'dark' : 'light');
+    return {
+      grid: { left: 52, right: 24, top: 46, bottom: 56, containLabel: false },
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: pal.panel,
+        borderColor: pal.border,
+        textStyle: { color: pal.text, fontSize: 12 },
+        extraCssText: 'box-shadow: var(--shadow-popover); border-radius: 8px; padding: 10px 12px;',
+        formatter: (params: unknown) => {
+          const sym = (params as { data?: { stockSymbol?: string } })?.data?.stockSymbol;
+          const item = volumeBarItems.find((it) => it.node.symbol === sym);
+          if (!item) return '';
+          const { node, vr } = item;
+          const s = node.stock;
+          const pxColor = s.priceChange1D >= 0 ? pal.green : pal.red;
+          const row = (k: string, v: string, color = pal.text) =>
+            `<div style="display:flex;justify-content:space-between;gap:20px;line-height:1.8"><span style="color:${pal.secondary}">${k}</span><span style="font-family:'IBM Plex Mono',monospace;color:${color}">${v}</span></div>`;
+          return (
+            `<div style="font-weight:600;margin-bottom:4px;color:${pal.text}">${node.name} <span style="font-weight:400;font-family:'IBM Plex Mono',monospace;color:${pal.muted};font-size:11px">${shortTicker(node.symbol)}</span></div>` +
+            row('放量倍数', `${vr.toFixed(1)}x`, vr >= 2 ? pal.warn : pal.text) +
+            row('涨跌幅', `${s.priceChange1D >= 0 ? '+' : ''}${s.priceChange1D.toFixed(1)}%`, pxColor) +
+            row('MA20偏离', `${s.ma20DiffPct >= 0 ? '+' : ''}${s.ma20DiffPct.toFixed(1)}%`) +
+            row('预期IRR', `${s.expectedIRR.toFixed(1)}%`) +
+            `<div style="margin-top:6px;padding-top:6px;border-top:1px solid ${pal.border};max-width:250px;line-height:1.5;font-size:11px;color:${pal.secondary}">${node.primary.title}</div>`
+          );
+        },
+      },
+      xAxis: {
+        type: 'category',
+        data: volumeBarItems.map((it) => `${it.node.name}\n${shortTicker(it.node.symbol)}`),
+        axisLine: { lineStyle: { color: pal.border } },
+        axisTick: { show: false },
+        axisLabel: {
+          interval: 0,
+          color: pal.secondary,
+          fontSize: 11,
+          lineHeight: 17,
+          formatter: (val: string) => {
+            const [name, sym] = val.split('\n');
+            return `{name|${name}}\n{sym|${sym}}`;
+          },
+          rich: {
+            name: { color: pal.text, fontSize: 11.5, fontWeight: 500, lineHeight: 20 },
+            sym: { color: pal.muted, fontSize: 10, fontFamily: 'IBM Plex Mono, monospace', lineHeight: 15 },
+          },
+        },
+      },
+      yAxis: {
+        type: 'value',
+        name: '放量倍数',
+        nameTextStyle: { color: pal.muted, fontSize: 11, padding: [0, 0, 0, -34] },
+        min: 0,
+        max: (val: { max: number }) => Math.max(2, Math.ceil(val.max * 1.18 * 10) / 10),
+        axisLabel: {
+          color: pal.muted,
+          fontSize: 11,
+          fontFamily: 'IBM Plex Mono, monospace',
+          formatter: (v: number) => `${v}x`,
+        },
+        splitLine: { lineStyle: { color: pal.splitLine } },
+      },
+      series: [
+        {
+          type: 'bar',
+          barMaxWidth: 64,
+          barCategoryGap: '38%',
+          itemStyle: { borderRadius: [4, 4, 0, 0] },
+          label: {
+            show: true,
+            position: 'top',
+            formatter: (p: unknown) => `${((p as { value?: number }).value ?? 0).toFixed(1)}x`,
+            color: pal.text,
+            fontFamily: 'IBM Plex Mono, monospace',
+            fontSize: 12,
+            fontWeight: 600,
+          },
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            lineStyle: { color: pal.secondary, type: 'dashed', width: 1, opacity: 0.65 },
+            label: { formatter: '常态 1.0x', position: 'insideEndTop', color: pal.muted, fontSize: 10 },
+            data: [{ yAxis: 1 }],
+          },
+          data: volumeBarItems.map(({ node, vr }) => {
+            const isSel = selectedSymbol === node.symbol;
+            const dimmed = selectedSymbol !== null && !isSel;
+            return {
+              value: Number(vr.toFixed(2)),
+              stockSymbol: node.symbol,
+              itemStyle: {
+                color: getBarSemanticColor(node, conv, isDark),
+                opacity: dimmed ? 0.38 : 0.92,
+                borderColor: isSel ? pal.accent : 'transparent',
+                borderWidth: isSel ? 2 : 0,
+              },
+            };
+          }),
+        },
+      ],
+    };
+  }, [volumeBarItems, isDark, conv, selectedSymbol]);
 
   const sidebarEvents = useMemo(() => {
     let base = activeEvents;
@@ -199,9 +445,9 @@ export function TodaySectorHeatmap({
   }, [hoverInfo, categoryTab, conv]);
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6 items-stretch">
+    <div className="flex flex-col md:flex-row gap-5 items-stretch">
       {/* Left: Borderless Continuous Finviz-style Market Map */}
-      <div className={`flex flex-col min-w-0 ${sidebarCollapsed ? 'flex-1' : 'lg:w-[75%]'}`}>
+      <div className={`flex flex-col min-w-0 ${sidebarCollapsed ? 'flex-1' : 'md:w-[68%]'}`}>
         {/* Contextual sub-switches (only rendered when needed) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-[11.5px]">
           <div className="flex flex-wrap items-center gap-3">
@@ -227,7 +473,10 @@ export function TodaySectorHeatmap({
                   <button
                     key={k}
                     type="button"
-                    onClick={() => setTradeMetric(k)}
+                    onClick={() => {
+                      setTradeMetric(k);
+                      setHoverInfo(null);
+                    }}
                     className={`cursor-pointer ${tradeMetric === k ? 'text-[var(--text-primary)] font-medium' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
                   >
                     {lbl}
@@ -340,7 +589,48 @@ export function TodaySectorHeatmap({
           </button>
         </div>
 
-        {/* Continuous Borderless Treemap */}
+        {/* Trade Volume Bar Chart OR Continuous Borderless Treemap */}
+        {isVolumeBar ? (
+          <div className="relative w-full min-h-[540px] h-[calc(100vh-205px)] max-h-[700px] flex flex-col">
+            {volumeBarItems.length === 0 ? (
+              <div className="h-full min-h-[420px] flex items-center justify-center text-[13px] text-[var(--text-muted)]">
+                暂无数据
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] pb-1 shrink-0">
+                  <span>按放量倍数降序 · 柱色代表当日涨跌方向 · 点击柱体联动右侧事件</span>
+                  {selectedSymbol && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSymbol(null)}
+                      className="text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                      清除选中 ×
+                    </button>
+                  )}
+                </div>
+                <div className="flex-1 min-h-0 flex items-center">
+                  <EChartBox
+                    option={volumeBarOption}
+                    height="100%"
+                    testId="today-trade-volume-bar"
+                    onChartClick={(p: unknown) => {
+                      const sym = (p as { data?: { stockSymbol?: string } })?.data?.stockSymbol;
+                      if (!sym) return;
+                      const item = volumeBarItems.find((it) => it.node.symbol === sym);
+                      setSelectedSymbol(selectedSymbol === sym ? null : sym);
+                      if (selectedSymbol !== sym && typeof window !== 'undefined' && window.innerWidth < 768) {
+                        setTimeout(() => asideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 80);
+                      }
+                      if (item) markEventsRead(item.node.events.map((e) => e.id));
+                    }}
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        ) : (
         <div
           className="relative w-full min-h-[540px] h-[calc(100vh-205px)] max-h-[700px] select-none"
           onMouseLeave={() => setHoverInfo(null)}
@@ -393,9 +683,10 @@ export function TodaySectorHeatmap({
                   <div className="relative flex-1 min-h-0">
                     {stockRects.map((stR) => {
                       const n = stR.item;
-                      const bg = getSemanticBg(n, conv, isDark);
+                      const pres = tilePresMap.get(n.symbol) ?? { text: n.displayDelta, colorScore: 0, intensity: 0 };
+                      const bg = getTreemapTileBg(n, pres, conv, isDark);
+                      const textCol = getContrastTextColors(bg, isDark);
                       const isHold = n.stock.currentWeightPct > 0;
-                      const isWatch = watchlist.includes(n.symbol);
                       const isSel = selectedSymbol === n.symbol;
 
                       // Strict adaptive density per design spec:
@@ -417,7 +708,7 @@ export function TodaySectorHeatmap({
                           key={n.symbol}
                           type="button"
                           onClick={() => {
-                            setSelectedSymbol(selectedSymbol === n.symbol ? null : n.symbol);
+                            handleSelectSymbolFromMap(n.symbol);
                             markEventsRead(n.events.map((e) => e.id));
                           }}
                           onDoubleClick={() => onOpenDetail(n.symbol)}
@@ -445,54 +736,49 @@ export function TodaySectorHeatmap({
                           >
                             {/* Minimal freshness dot (top-right, no text badge) */}
                             {n.isNew15m && tier !== 'sm' && (
-                              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-white/90" />
+                              <span
+                                className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full"
+                                style={{ backgroundColor: textCol.primary, opacity: 0.85 }}
+                              />
                             )}
 
-                            {/* Quiet bottom accent bar for holding / watchlist */}
-                            {(isHold || isWatch) && (
-                              <span
-                                className={`absolute left-0 right-0 bottom-0 h-[2px] ${
-                                  isHold ? 'bg-[var(--accent)]/90' : 'bg-[var(--sig-warn)]/80'
-                                }`}
-                              />
+                            {/* Quiet bottom accent bar for holding */}
+                            {isHold && (
+                              <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-[var(--accent)]" />
                             )}
 
                             {tier === 'xl' && (
                               <>
                                 <span
-                                  className={`text-[13.5px] font-medium leading-tight truncate max-w-[90%] ${
-                                    isDark ? 'text-white/95' : 'text-[#0F172A]'
-                                  }`}
+                                  className="text-[13px] font-medium leading-tight truncate max-w-[90%]"
+                                  style={{ color: textCol.primary }}
                                 >
-                                  {n.name}
+                                  {n.name.length <= 9 ? n.name : shortTicker(n.symbol)}
                                 </span>
                                 <span
-                                  className={`font-mono-num text-[11px] mt-1 truncate max-w-[90%] ${
-                                    isDark ? 'text-white/80' : 'text-[#0F172A]/80'
-                                  }`}
+                                  className="font-mono-num text-[11px] mt-1 truncate max-w-[92%]"
+                                  style={{ color: textCol.secondary }}
                                 >
-                                  {n.displayDelta}
+                                  {pres.text}
                                 </span>
                               </>
                             )}
 
                             {tier === 'lg' && (
                               <span
-                                className={`text-[11.5px] font-medium leading-tight truncate max-w-[90%] ${
-                                  isDark ? 'text-white/92' : 'text-[#0F172A]'
-                                }`}
+                                className="text-[11.5px] font-medium leading-tight truncate max-w-[90%]"
+                                style={{ color: textCol.primary }}
                               >
-                                {n.name}
+                                {n.name.length <= 9 ? n.name : shortTicker(n.symbol)}
                               </span>
                             )}
 
                             {tier === 'md' && (
                               <span
-                                className={`font-mono-num text-[10px] leading-tight truncate max-w-[90%] ${
-                                  isDark ? 'text-white/85' : 'text-[#0F172A]/85'
-                                }`}
+                                className={`text-[10px] leading-tight truncate max-w-[92%] ${n.market === 'US' ? 'font-mono-num' : ''}`}
+                                style={{ color: textCol.primary }}
                               >
-                                {shortTicker(n.symbol)}
+                                {n.market === 'CN' ? n.name.slice(0, 3) : shortTicker(n.symbol)}
                               </span>
                             )}
                           </div>
@@ -505,30 +791,58 @@ export function TodaySectorHeatmap({
             })
           )}
         </div>
+        )}
 
-        {/* Minimal Single-Line Color Key */}
-        <div className="flex items-center justify-between pt-2 text-[10.5px] text-[var(--text-muted)]">
-          <div className="flex items-center gap-3.5">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 bg-[#2EB88A]" /> 正向
+        {/* Color Key matching the actual tile ramp */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[10.5px] text-[var(--text-muted)]">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="inline-flex items-center gap-1">
+              <span className="mr-0.5">正向</span>
+              {[0.2, 0.55, 0.95].map((t, idx) => (
+                <span
+                  key={`pos-${idx}`}
+                  className="w-3 h-2.5 rounded-[1px]"
+                  style={{ backgroundColor: getTreemapHeatColor(60, t, conv, isDark) }}
+                />
+              ))}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="mr-0.5">负向</span>
+              {[0.2, 0.55, 0.95].map((t, idx) => (
+                <span
+                  key={`neg-${idx}`}
+                  className="w-3 h-2.5 rounded-[1px]"
+                  style={{ backgroundColor: getTreemapHeatColor(-60, t, conv, isDark) }}
+                />
+              ))}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 bg-[#E0636B]" /> 负向
+              <span
+                className="w-2.5 h-2.5 rounded-[1px]"
+                style={{ backgroundColor: getTreemapHeatColor(0, 0, conv, isDark) }}
+              />
+              中性
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 bg-[#3A4350]" /> 中性
+              <span
+                className="w-2.5 h-2.5 rounded-[1px]"
+                style={{ backgroundColor: getTreemapHeatColor(10, 0.5, conv, isDark, true) }}
+              />
+              待确认
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 bg-[#D9A441]/65" /> 待确认
-            </span>
+            {!isVolumeBar && <span className="hidden xl:inline text-[10px]">浅色=弱信号 · 深色=强信号</span>}
           </div>
-          <span className="hidden sm:inline">面积 · 重要度</span>
+          <span className="hidden sm:inline">{isVolumeBar ? '柱高 · 放量倍数' : areaCaption}</span>
         </div>
       </div>
 
       {/* Right: Quiet Borderless Event Stream */}
       {!sidebarCollapsed && (
-        <aside className="lg:w-[25%] min-w-[256px] flex flex-col max-h-[calc(100vh-175px)]">
+        <aside
+          ref={asideRef}
+          data-testid="today-event-stream"
+          className="md:w-[32%] md:min-w-[256px] flex flex-col max-h-[calc(100vh-175px)]"
+        >
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)] shrink-0">
             {selectedStockObj ? (
               <div className="flex items-center justify-between w-full gap-2 min-w-0">
@@ -587,11 +901,25 @@ export function TodaySectorHeatmap({
               <div className="py-12 text-center text-[12px] text-[var(--text-muted)]">暂无数据</div>
             ) : (
               sidebarEvents.map((ev) => (
-                <div key={ev.id} className="py-2.5 space-y-1">
+                <div key={ev.id} className="py-2.5 space-y-1.5">
                   <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
-                    <span className="flex items-center gap-1.5 min-w-0 truncate">
-                      <span>{SOURCE_LABELS[ev.sourceType]}</span>
-                      <span className={getDirTextColor(ev.direction)}>{getDirLabel(ev.direction)}</span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{SOURCE_LABELS[ev.sourceType]}</span>
+                      <span
+                        className={`px-1.5 py-[0.5px] rounded text-[10px] leading-4 shrink-0 ${getDirTextColor(ev.direction)}`}
+                        style={{
+                          backgroundColor:
+                            ev.direction === 'positive'
+                              ? 'var(--sig-green-bg)'
+                              : ev.direction === 'negative'
+                                ? 'var(--sig-red-bg)'
+                                : ev.direction === 'pending'
+                                  ? 'rgba(217, 164, 65, 0.14)'
+                                  : 'var(--bg-elevated)',
+                        }}
+                      >
+                        {getDirLabel(ev.direction)}
+                      </span>
                     </span>
                     <span className="font-mono-num shrink-0">{fmtRelativeTime(ev.effectiveTimeIso)}</span>
                   </div>
@@ -607,21 +935,23 @@ export function TodaySectorHeatmap({
                   </button>
 
                   <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <div className="flex items-center gap-2 min-w-0 truncate">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                       {ev.symbols.slice(0, 2).map((sym) => (
                         <button
                           key={sym}
                           type="button"
                           onClick={() => onOpenDetail(sym)}
-                          className="font-mono-num text-[var(--text-muted)] hover:text-[var(--accent)] cursor-pointer"
+                          className="font-mono-num px-1 rounded-[3px] bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--accent)] cursor-pointer"
                         >
                           {shortTicker(sym)}
                         </button>
                       ))}
                     </div>
-                    <span className={`font-mono-num shrink-0 ${getDirTextColor(ev.direction)}`}>
-                      {ev.deltaHighlight}
-                    </span>
+                    {ev.deltaHighlight && (
+                      <span className="font-mono-num text-[10.5px] text-[var(--text-secondary)] shrink-0 truncate max-w-[55%]" title={ev.deltaHighlight}>
+                        {ev.deltaHighlight}
+                      </span>
+                    )}
                   </div>
                 </div>
               ))
@@ -635,7 +965,7 @@ export function TodaySectorHeatmap({
           </div>
 
           {categoryTab === 'opinion' && (
-            <div className="pt-2 text-[10.5px] text-[var(--sig-warn)]">
+            <div className="pt-2 text-[10px] text-[var(--text-muted)] border-t border-[var(--border-subtle)] shrink-0">
               X 未接入 · Mock 摘录
             </div>
           )}

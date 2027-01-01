@@ -48,12 +48,16 @@ export type TodayTab =
 
 export type TodayCategoryTab =
   | 'all'
+  | 'fundamental'
+  | 'sentiment'
+  | 'flow'
+  | 'opportunity'
+  | 'archived'
   | 'trade'
   | 'business'
   | 'expectation'
   | 'chips'
-  | 'opinion'
-  | 'archived';
+  | 'opinion';
 
 export type TodayLogicBucket = 'growth' | 'return' | 'expectation' | 'chips_sentiment';
 

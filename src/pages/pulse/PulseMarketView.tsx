@@ -77,10 +77,9 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
           case 'volume':
             return {
               stock: s,
-              score: s.volumeRatio >= 1.5 ? s.volumeRatio * 24 : 0,
+              score: Math.max(0, (s.volumeRatio - 1) * 38),
               metricText: `${s.volumeRatio.toFixed(1)}x`,
               isAnomaly: true,
-              dimmed: s.volumeRatio < 1.3,
             };
           case 'inst':
             return {
@@ -144,6 +143,13 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
       return true;
     });
 
+    const pxVals = stocks.map((s) => snapshot.points[s.symbol]?.priceChangeWindow ?? s.priceChange30D);
+    const revVals = stocks.map((s) => snapshot.points[s.symbol]?.epsRevisionWindow ?? s.epsRevision30D);
+    const xMin = Math.min(-5, Math.floor((Math.min(0, ...pxVals) - 3) / 5) * 5);
+    const xMax = Math.max(8, Math.ceil((Math.max(0, ...pxVals) + 4) / 5) * 5);
+    const yMin = Math.min(-4, Math.floor((Math.min(0, ...revVals) - 1.5) * 2) / 2);
+    const yMax = Math.max(6, Math.ceil((Math.max(0, ...revVals) + 2) * 2) / 2);
+
     return {
       tooltip: {
         backgroundColor: p.elevated,
@@ -154,27 +160,42 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
           return `<strong>${d.name}</strong><br/>股价变化：${d.value[0]}%<br/>盈利修正：${d.value[1]}%<br/>ΔIRR：${d.value[3] > 0 ? '+' : ''}${d.value[3]}pp`;
         },
       },
-      grid: { top: 24, left: 48, right: 20, bottom: 38 },
+      grid: { top: 44, left: 50, right: 28, bottom: 44 },
       xAxis: {
         type: 'value',
         name: '股价变化 (%)',
         nameLocation: 'middle',
-        nameGap: 22,
+        nameGap: 24,
+        min: xMin,
+        max: xMax,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       yAxis: {
         type: 'value',
         name: '盈利修正(%)',
+        min: yMin,
+        max: yMax,
+        nameTextStyle: { align: 'left' },
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       series: [
         {
           type: 'scatter',
-          symbolSize: (val: number[]) => Math.max(10, Math.min(34, Math.pow(val[2], 0.34) * 2.5)),
-          label: { show: true, position: 'top', formatter: (pr: unknown) => (pr as { data: { name: string } }).data.name, fontSize: 9.5, color: p.secondary },
-          labelLayout: { hideOverlap: true },
+          symbolSize: (val: number[]) => Math.max(10, Math.min(32, Math.pow(val[2], 0.34) * 2.4)),
+          label: {
+            show: true,
+            position: 'top',
+            distance: 6,
+            formatter: (pr: unknown) => (pr as { data: { name: string } }).data.name,
+            fontSize: 10,
+            color: p.text,
+            textBorderColor: p.panel,
+            textBorderWidth: 2.5,
+          },
+          labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
+          labelLine: { show: true, length: 6, lineStyle: { color: p.muted, width: 0.8, opacity: 0.55 } },
           data: filtered.map((s) => {
             const pt = snapshot.points[s.symbol];
             const px = pt?.priceChangeWindow ?? s.priceChange30D;
@@ -187,18 +208,32 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
               value: [px, rev, s.market === 'CN' ? s.marketCapB / 7.2 : s.marketCapB, dIRR],
               itemStyle: {
                 color: getPulseColor(dIRR * 10, conv, isDark),
-                borderColor: fresh ? '#E6EDF3' : p.border,
+                borderColor: fresh ? p.accent : p.panel,
                 borderWidth: fresh ? 2 : 1,
-                opacity: 0.9,
+                opacity: 0.92,
               },
             };
           }),
           markArea: {
             silent: true,
-            label: { color: p.muted, fontSize: 10.5, fontWeight: 'bold', distance: 8 },
+            label: {
+              color: p.muted,
+              fontSize: 10.5,
+              fontWeight: 600,
+              distance: 8,
+              padding: [3, 6],
+              borderRadius: 3,
+              backgroundColor: isDark ? 'rgba(19,23,29,0.78)' : 'rgba(255,255,255,0.88)',
+            },
             data: [
-              [{ xAxis: -40, yAxis: 0, itemStyle: { color: 'rgba(50,184,144,0.06)' }, name: '潜在机会（上修但跌）', label: { position: 'insideTopLeft' } }, { xAxis: 0, yAxis: 20 }],
-              [{ xAxis: 0, yAxis: -20, itemStyle: { color: 'rgba(227,107,114,0.06)' }, name: '估值风险（下修但涨）', label: { position: 'insideBottomRight' } }, { xAxis: 40, yAxis: 0 }],
+              [
+                { xAxis: xMin, yAxis: 0, itemStyle: { color: isDark ? 'rgba(50,184,144,0.07)' : 'rgba(50,184,144,0.08)' }, name: '潜在机会（上修但跌）', label: { position: 'insideTopLeft', color: p.green } },
+                { xAxis: 0, yAxis: yMax },
+              ],
+              [
+                { xAxis: 0, yAxis: yMin, itemStyle: { color: isDark ? 'rgba(227,107,114,0.07)' : 'rgba(227,107,114,0.08)' }, name: '估值风险（下修但涨）', label: { position: 'insideBottomRight', color: p.red } },
+                { xAxis: xMax, yAxis: 0 },
+              ],
             ],
           },
         },
@@ -219,18 +254,19 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
           return `<strong>${d.name}</strong><br/>放量倍数：${d.value[1]}x<br/>相对行业强弱：${d.value[0] > 0 ? '+' : ''}${d.value[0]}%<br/>原因：${d.unknown ? '<span style="color:#D7A54A">原因待确认</span>' : d.reason}`;
         },
       },
-      grid: { top: 24, left: 48, right: 20, bottom: 38 },
+      grid: { top: 34, left: 50, right: 24, bottom: 44 },
       xAxis: {
         type: 'value',
         name: '相对行业涨跌幅 (%)',
         nameLocation: 'middle',
-        nameGap: 22,
+        nameGap: 24,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       yAxis: {
         type: 'value',
         name: '放量倍数(x)',
+        nameTextStyle: { align: 'left' },
         min: 1.2,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
@@ -244,8 +280,11 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
             position: 'inside',
             formatter: (pr: unknown) => (pr as { data: { short: string } }).data.short,
             fontSize: 9.5,
-            color: '#F1F5F9',
+            color: '#F8FAFC',
+            textBorderColor: 'rgba(15,23,42,0.55)',
+            textBorderWidth: 2,
           },
+          emphasis: { scale: 1.15 },
           data: spikeStocks.map((s) => {
             const unknown = s.volumeReason.includes('待确认');
             return {
@@ -275,15 +314,22 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
       <section className="terminal-panel p-3">
         <div className="flex items-baseline justify-between mb-2">
           <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">市场内部状态（当前 vs 上一窗口）</h2>
-          <span className="text-[11px] text-[var(--text-muted)]">竖线为上一窗口位置</span>
+          <span className="text-[11px] text-[var(--text-muted)]">色条=当前占比 · 竖线=上一窗口 · pp=占比变化</span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-          {breadthStats.map((st) => (
-            <div key={st.label} className="space-y-1">
-              <div className="flex justify-between text-[11px]">
-                <span className="text-[var(--text-secondary)]">{st.label}</span>
-                <span className="font-mono-num font-semibold text-[var(--text-primary)]">{st.curr}%</span>
-              </div>
+          {breadthStats.map((st) => {
+            const diff = st.curr - st.prev;
+            return (
+              <div key={st.label} className="space-y-1">
+                <div className="flex items-baseline justify-between text-[11px] gap-1">
+                  <span className="text-[var(--text-secondary)] truncate">{st.label}</span>
+                  <span className="font-mono-num shrink-0">
+                    <span className="font-semibold text-[var(--text-primary)]">{st.curr}%</span>
+                    <span className={`ml-1 text-[10px] ${diff >= 0 ? 'text-[var(--sig-green)]' : 'text-[var(--sig-red)]'}`}>
+                      {diff >= 0 ? '+' : ''}{diff}pp
+                    </span>
+                  </span>
+                </div>
               <div className="relative h-2 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] overflow-visible">
                 <div
                   className="h-full rounded-sm"
@@ -305,8 +351,9 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
                   title={`上期: ${st.prev}%`}
                 />
               </div>
-            </div>
-          ))}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -374,7 +421,7 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
           </div>
           <EChartBox
             option={divOption}
-            height={275}
+            height={330}
             onChartClick={(pr) => {
               const d = (pr as { data?: { stockSymbol?: string } }).data;
               if (d?.stockSymbol) openPulseDrawer(d.stockSymbol);
@@ -391,7 +438,7 @@ export function PulseMarketView({ snapshot, onHoverStock }: PulseMarketViewProps
           </div>
           <EChartBox
             option={volOption}
-            height={275}
+            height={330}
             onChartClick={(pr) => {
               const d = (pr as { data?: { stockSymbol?: string } }).data;
               if (d?.stockSymbol) openPulseDrawer(d.stockSymbol);

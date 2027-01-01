@@ -71,11 +71,15 @@ export function EChartBox({ option, height = 260, className = '', onChartClick, 
     chart.setOption(
       {
         backgroundColor: 'transparent',
+        // Render immediately without enter scaling/fade animation: dense dashboards
+        // switch tabs frequently, and rAF throttling can otherwise leave series at 0 opacity.
+        animation: false,
+        animationDuration: 0,
+        animationDurationUpdate: 0,
         textStyle: {
           fontFamily: '"IBM Plex Mono", "Plus Jakarta Sans", "PingFang SC", system-ui, sans-serif',
           color: theme === 'dark' ? '#8B98A9' : '#526071',
         },
-        animationDuration: 260,
         ...option,
       },
       { notMerge: true, lazyUpdate: false },

@@ -21,6 +21,7 @@ interface InteractiveFlowSankeyProps {
   inflowLegend?: string;
   outflowLegend?: string;
   missingLegend?: string;
+  minimal?: boolean;
 }
 
 function fitLabel(text: string, maxW: number, fontSize: number): string {
@@ -53,6 +54,7 @@ export function InteractiveFlowSankey({
   inflowLegend = '＋ 流入 / 买入',
   outflowLegend = '－ 流出 / 卖出',
   missingLegend = '数据缺失 / 缺少可比报告',
+  minimal = false,
 }: InteractiveFlowSankeyProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(860);
@@ -72,16 +74,15 @@ export function InteractiveFlowSankey({
 
   const layout = useMemo(() => layoutSankey3Col(model, width, height), [model, width, height]);
 
-  // Fixed A-share flow polarity required by spec:
-  // Red = inflow/buy, Green = outflow/sell, Neutral = nodes/bg/missing
+  // Unified site polarity: Positive/Inflow = GREEN, Negative/Outflow = RED
   const colors = useMemo(
     () =>
       isDark
         ? {
-            inflow: '#E0636B',
-            inflowStrong: '#F07178',
-            outflow: '#2EB88A',
-            outflowStrong: '#3CD19F',
+            inflow: '#2EB88A',
+            inflowStrong: '#3CD19F',
+            outflow: '#E0636B',
+            outflowStrong: '#F07178',
             missing: '#64748B',
             nodeFill: '#475569',
             nodeHover: '#94A3B8',
@@ -92,10 +93,10 @@ export function InteractiveFlowSankey({
             colTitle: '#6B7788',
           }
         : {
-            inflow: '#DC3C45',
-            inflowStrong: '#C52831',
-            outflow: '#0E9F6E',
-            outflowStrong: '#0A855C',
+            inflow: '#0E9F6E',
+            inflowStrong: '#0A855C',
+            outflow: '#DC3C45',
+            outflowStrong: '#C52831',
             missing: '#94A3B8',
             nodeFill: '#94A3B8',
             nodeHover: '#475569',
@@ -141,7 +142,7 @@ export function InteractiveFlowSankey({
     return ns;
   }, [activeChains, layout.links, hover, selectedNodeId]);
 
-  // 每个实体节点：红（流入）/ 绿（流出）/ 灰（缺失）的占比条数据
+  // 每个实体节点：绿（正向/利多）/ 红（负向/利空）/ 灰（中性或缺失）的占比条数据
   const nodeFlowSplit = useMemo(() => {
     const m = new Map<string, { inflow: number; outflow: number; missing: number }>();
     for (const l of layout.links) {
@@ -204,8 +205,18 @@ export function InteractiveFlowSankey({
   }
 
   return (
-    <div ref={wrapRef} data-testid={testId} className="relative w-full select-none">
-      {/* Explicit legend (required: Red = inflow/buy, Green = outflow/sell, neutral nodes/bg) */}
+    <div
+      ref={wrapRef}
+      data-testid={testId}
+      className="relative w-full select-none"
+      title={
+        minimal
+          ? `${inflowLegend} · ${outflowLegend}${model.hasMissingData ? ` · ${missingLegend}` : ''}（节点底栏为正向/负向占比）${model.disclaimer ? `\n${model.disclaimer}` : ''}${model.missingNotice ? `\n${model.missingNotice}` : ''}`
+          : undefined
+      }
+    >
+      {/* Explicit legend: Green = positive/inflow, Red = negative/outflow */}
+      {!minimal && (
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-[11px] text-[var(--text-secondary)]">
         <div className="flex flex-wrap items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
@@ -233,7 +244,7 @@ export function InteractiveFlowSankey({
           )}
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-[10.5px] text-[var(--text-muted)]">节点底栏：流入 / 流出占比</span>
+          <span className="text-[10.5px] text-[var(--text-muted)]">节点底栏：正向(绿) / 负向(红) 占比</span>
           {model.periodInfo && (
             <span className="font-mono-num text-[10.5px] text-[var(--text-muted)]">
               {model.periodInfo}
@@ -241,6 +252,7 @@ export function InteractiveFlowSankey({
           )}
         </div>
       </div>
+      )}
 
       <svg
         width="100%"
@@ -277,8 +289,8 @@ export function InteractiveFlowSankey({
             const active = isLinkActive(l);
             const hasFocus = activeChains !== null;
             const isHovered = hover?.kind === 'link' && hover.link.id === l.id;
-            const baseOpacity = isDark ? 0.52 : 0.44;
-            const opacity = !hasFocus ? baseOpacity : active ? (isHovered ? 0.92 : 0.78) : 0.08;
+            const baseOpacity = isDark ? 0.42 : 0.3;
+            const opacity = !hasFocus ? baseOpacity : active ? (isHovered ? 0.94 : 0.84) : 0.06;
 
             if (l.direction === 'missing') {
               return (
@@ -344,7 +356,17 @@ export function InteractiveFlowSankey({
             const dim = activeNodeIds !== null && !activeNodeIds.has(n.id);
             const clickable = Boolean(n.symbol) || Boolean(onSelectNode);
             const padX = 8;
-            const label = fitLabel(n.label, n.w - padX * 2, 10.5);
+            const rawLabel = n.label;
+            const restAfterSym =
+              n.symbol && rawLabel.startsWith(n.symbol) ? rawLabel.slice(n.symbol.length).trim() : null;
+            const estW = (s: string) =>
+              Array.from(s).reduce((w, ch) => w + (ch.charCodeAt(0) > 127 ? 10.5 : 5.9), 0);
+            // For stock nodes whose name is long pure English, prefer clean ticker over mid-word ellipsis
+            const preferredLabel =
+              restAfterSym && /^[\x00-\x7F]+$/.test(restAfterSym) && estW(rawLabel) > n.w - padX * 2
+                ? n.symbol!
+                : rawLabel;
+            const label = fitLabel(preferredLabel, n.w - padX * 2, 10.5);
             const showSub = Boolean(n.sublabel) && n.h >= 44;
             const barH = 3;
             const barX = n.x + 3;
@@ -421,10 +443,10 @@ export function InteractiveFlowSankey({
                   </text>
                 )}
 
-                {/* 底部：流入(红) / 流出(绿) 占比条 */}
+                {/* 底部：正向(绿) / 负向(红) 占比条 */}
                 {total > 0 && (
                   <g>
-                    <title>{`${n.label}：流入 ${model.valueFormatter(split!.inflow)} ｜ 流出 ${model.valueFormatter(split!.outflow)}`}</title>
+                    <title>{`${n.label}：正向 ${model.valueFormatter(split!.inflow)} ｜ 负向 ${model.valueFormatter(split!.outflow)}`}</title>
                     <rect x={barX} y={barY} width={barW} height={barH} rx={1.5} fill={isDark ? '#0E141B' : '#EEF2F6'} />
                     {inflowW > 0.2 && (
                       <rect x={barX} y={barY} width={inflowW} height={barH} rx={1.5} fill={getDirColor('inflow')} />
@@ -457,12 +479,14 @@ export function InteractiveFlowSankey({
       </svg>
 
       {/* Quiet footer note */}
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)] leading-relaxed">
-        <span>{model.disclaimer}</span>
-        {model.missingNotice && (
-          <span className="text-[var(--text-secondary)]">{model.missingNotice}</span>
-        )}
-      </div>
+      {!minimal && (
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)] leading-relaxed">
+          <span>{model.disclaimer}</span>
+          {model.missingNotice && (
+            <span className="text-[var(--text-secondary)]">{model.missingNotice}</span>
+          )}
+        </div>
+      )}
 
       {/* Viewport-safe hover tooltip */}
       {hover && tooltipStyle && (
@@ -478,12 +502,12 @@ export function InteractiveFlowSankey({
             const valColor =
               line.tone === 'inflow'
                 ? isDark
-                  ? '#F07178'
-                  : '#DC3C45'
+                  ? '#3CD19F'
+                  : '#0E9F6E'
                 : line.tone === 'outflow'
                   ? isDark
-                    ? '#3CD19F'
-                    : '#0E9F6E'
+                    ? '#F07178'
+                    : '#DC3C45'
                   : line.tone === 'strong'
                     ? 'var(--text-primary)'
                     : line.tone === 'muted'

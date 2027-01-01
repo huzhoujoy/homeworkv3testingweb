@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronRight,
   GitCompare,
-  Star,
 } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import { useAppStore } from '../store/useAppStore';
@@ -128,18 +127,6 @@ export function StockDetailPage() {
 
         <div className="flex items-center gap-2 shrink-0">
           <DataFreshness updatedAt={stock.valuationUpdatedAt} lagNote={stock.dataLagNote} />
-          <button
-            type="button"
-            onClick={() => toggleWatchlist(stock.symbol)}
-            className={`flex items-center gap-1 px-2.5 py-1 text-[12px] rounded border cursor-pointer ${
-              isWatched
-                ? 'border-[var(--sig-warn)] text-[var(--sig-warn)] bg-[var(--sig-warn-bg)]'
-                : 'border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
-          >
-            <Star className="w-3.5 h-3.5" fill={isWatched ? 'currentColor' : 'none'} />
-            <span>{isWatched ? '已自选' : '自选'}</span>
-          </button>
           <button
             type="button"
             onClick={() => toggleCompare(stock.symbol)}

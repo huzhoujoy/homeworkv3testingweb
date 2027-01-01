@@ -187,10 +187,101 @@ export function getPulseColor(
 
 export function getIRRHeatmapColor(irr: number, isDark: boolean): string {
   const t = clamp((irr - 5) / 22, 0, 1);
-  if (t >= 0.72) return isDark ? '#1F6FEB' : '#1D63DC';
-  if (t >= 0.48) return isDark ? '#2A5598' : '#4A83E6';
-  if (t >= 0.28) return isDark ? '#32445C' : '#8FB2F0';
-  return isDark ? '#2A313C' : '#CBD5E1';
+  if (t >= 0.78) return isDark ? '#1F6FEB' : '#1D63DC';
+  if (t >= 0.52) return isDark ? '#2A5598' : '#5B95EC';
+  if (t >= 0.28) return isDark ? '#32445C' : '#A7C6F5';
+  return isDark ? '#2A313C' : '#DCE6F2';
+}
+
+/**
+ * Softer, well-separated 5-step ramp for treemap tiles so tiles don't all collapse
+ * into one saturated bright green/red. intensity01 (0..1) controls depth explicitly.
+ */
+export function getTreemapHeatColor(
+  score: number | null,
+  intensity01: number | undefined,
+  conv: ColorConvention,
+  isDark: boolean,
+  isAnomaly = false,
+): string {
+  if (isAnomaly) {
+    const t = clamp(intensity01 ?? (score !== null ? Math.abs(score) / 70 : 0.4), 0, 1);
+    if (t < 0.22) return isDark ? '#2B251B' : '#F7F0E1';
+    if (t < 0.45) return isDark ? '#45381E' : '#F0DFB5';
+    if (t < 0.72) return isDark ? '#6B5222' : '#E3BE70';
+    return isDark ? '#966E27' : '#C9922E';
+  }
+  if (score === null || !Number.isFinite(score)) return isDark ? '#252D38' : '#E3E8EF';
+  const t = clamp(intensity01 ?? Math.abs(score) / 65, 0, 1);
+  if (t < 0.06) return isDark ? '#252D38' : '#E3E8EF';
+  const posIsGreen = conv === 'green_up';
+  const useGreen = score > 0 ? posIsGreen : !posIsGreen;
+
+  if (useGreen) {
+    if (isDark) {
+      if (t < 0.25) return '#1D362F';
+      if (t < 0.5) return '#1F4E3F';
+      if (t < 0.76) return '#216C53';
+      return '#1E8A65';
+    }
+    if (t < 0.25) return '#DDF1E9';
+    if (t < 0.5) return '#AFE3CF';
+    if (t < 0.76) return '#67C6A6';
+    return '#229C77';
+  } else {
+    if (isDark) {
+      if (t < 0.25) return '#372428';
+      if (t < 0.5) return '#4F292E';
+      if (t < 0.76) return '#712E35';
+      return '#A03C44';
+    }
+    if (t < 0.25) return '#FBE5E7';
+    if (t < 0.5) return '#F7C4C8';
+    if (t < 0.76) return '#EE9199';
+    return '#D95A62';
+  }
+}
+
+function parseColorOverBg(color: string, isDark: boolean): [number, number, number] {
+  const base: [number, number, number] = isDark ? [19, 24, 31] : [255, 255, 255];
+  const rgbMatch = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1]);
+    const g = Number(rgbMatch[2]);
+    const b = Number(rgbMatch[3]);
+    const a = rgbMatch[4] !== undefined ? Number(rgbMatch[4]) : 1;
+    return [
+      r * a + base[0] * (1 - a),
+      g * a + base[1] * (1 - a),
+      b * a + base[2] * (1 - a),
+    ];
+  }
+  const hex = color.replace('#', '').trim();
+  if (hex.length === 6) {
+    return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+  }
+  return base;
+}
+
+function relLuminance(r: number, g: number, b: number): number {
+  const ch = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+}
+
+/** Picks dark or light label text based on actual composited tile luminance. */
+export function getContrastTextColors(
+  bgColor: string,
+  isDark: boolean,
+): { primary: string; secondary: string } {
+  const [r, g, b] = parseColorOverBg(bgColor, isDark);
+  const lum = relLuminance(r, g, b);
+  if (lum > 0.26) {
+    return { primary: '#0F172A', secondary: 'rgba(15, 23, 42, 0.78)' };
+  }
+  return { primary: '#F8FAFC', secondary: 'rgba(248, 250, 252, 0.84)' };
 }
 
 export function getWeightValue(s: StockRecord, weight: PulseAreaWeight): number {

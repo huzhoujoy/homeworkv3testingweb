@@ -8,7 +8,11 @@ import {
   NEWS_CLUSTER_EVENTS,
 } from '../../data/mockPulse';
 import type { PulseSnapshot } from '../../types/investment';
-import { getFreshnessTier, getPulseColor } from '../../utils/pulse';
+import {
+  getContrastTextColors,
+  getFreshnessTier,
+  getPulseColor,
+} from '../../utils/pulse';
 import { EChartBox, getChartPalette } from '../../components/common/EChartBox';
 import { QuarterlyCapexChart } from '../../components/charts/QuarterlyCapexChart';
 
@@ -115,18 +119,36 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
       });
     }
 
+    // Adaptive axes so points spread across plot instead of bunching in top-right
+    const rawMinX = Math.min(0, ...entries.map((e) => e.x));
+    const rawMaxX = Math.max(0, ...entries.map((e) => e.x));
+    const rawMinY = Math.min(0, ...entries.map((e) => e.y));
+    const rawMaxY = Math.max(0, ...entries.map((e) => e.y));
+    const spanX = Math.max(15, rawMaxX - rawMinX);
+    const spanY = Math.max(15, rawMaxY - rawMinY);
+    const xMin = Math.floor((rawMinX - spanX * 0.2) / 10) * 10;
+    const xMax = Math.ceil((rawMaxX + spanX * 0.24) / 10) * 10;
+    const yMin = Math.floor((rawMinY - spanY * 0.2) / 10) * 10;
+    const yMax = Math.ceil((rawMaxY + spanY * 0.26) / 10) * 10;
+    const quadBg = isDark ? 'rgba(19,23,29,0.8)' : 'rgba(255,255,255,0.88)';
+
     series.push({
       type: 'scatter',
       z: 3,
-      symbolSize: (val: number[]) => Math.max(12, Math.min(44, Math.pow(val[2], 0.36) * (groupMode === 'sector' ? 3.2 : 2.8))),
+      symbolSize: (val: number[]) => Math.max(12, Math.min(40, Math.pow(val[2], 0.36) * (groupMode === 'sector' ? 2.9 : 2.5))),
       label: {
         show: true,
         position: 'top',
+        distance: 6,
         formatter: (params: unknown) => (params as { data: { name: string } }).data.name,
-        color: p.secondary,
+        color: p.text,
         fontSize: 10,
+        fontWeight: 500,
+        textBorderColor: p.panel,
+        textBorderWidth: 2.5,
       },
-      labelLayout: { hideOverlap: true },
+      labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
+      labelLine: { show: true, length: 6, lineStyle: { color: p.muted, width: 0.8, opacity: 0.5 } },
       data: entries.map((e) => ({
         name: e.name,
         value: [e.x, e.y, e.cap, e.rev],
@@ -134,19 +156,27 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
         isStock: e.isStock,
         itemStyle: {
           color: getPulseColor(e.rev * 6, conv, isDark),
-          borderColor: e.fresh ? '#E6EDF3' : p.border,
+          borderColor: e.fresh ? p.accent : p.panel,
           borderWidth: e.fresh ? 2 : 1,
           opacity: 0.9,
         },
       })),
       markArea: {
         silent: true,
-        label: { color: p.muted, fontSize: 10.5, fontWeight: 'bold', distance: 8 },
+        label: {
+          color: p.muted,
+          fontSize: 10,
+          fontWeight: 600,
+          distance: 8,
+          padding: [3, 6],
+          borderRadius: 3,
+          backgroundColor: quadBg,
+        },
         data: [
-          [{ xAxis: 0, yAxis: 0, itemStyle: { color: 'rgba(50,184,144,0.06)' }, name: '供不应求 · 利润扩张', label: { position: 'insideTopRight' } }, { xAxis: 100, yAxis: 100 }],
-          [{ xAxis: -100, yAxis: 0, itemStyle: { color: 'rgba(87,157,255,0.04)' }, name: '行业出清 · 潜在反转', label: { position: 'insideTopLeft' } }, { xAxis: 0, yAxis: 100 }],
-          [{ xAxis: 0, yAxis: -100, itemStyle: { color: 'rgba(215,165,74,0.04)' }, name: '增长竞争 · 关注扩产', label: { position: 'insideBottomRight' } }, { xAxis: 100, yAxis: 0 }],
-          [{ xAxis: -100, yAxis: -100, itemStyle: { color: 'rgba(227,107,114,0.05)' }, name: '供给过剩 · 盈利承压', label: { position: 'insideBottomLeft' } }, { xAxis: 0, yAxis: 0 }],
+          [{ xAxis: 0, yAxis: 0, itemStyle: { color: 'rgba(50,184,144,0.06)' }, name: '供不应求 · 利润扩张', label: { position: 'insideTopRight', color: p.green } }, { xAxis: xMax, yAxis: yMax }],
+          [{ xAxis: xMin, yAxis: 0, itemStyle: { color: 'rgba(87,157,255,0.04)' }, name: '行业出清 · 潜在反转', label: { position: 'insideTopLeft' } }, { xAxis: 0, yAxis: yMax }],
+          [{ xAxis: 0, yAxis: yMin, itemStyle: { color: 'rgba(215,165,74,0.04)' }, name: '增长竞争 · 关注扩产', label: { position: 'insideBottomRight' } }, { xAxis: xMax, yAxis: 0 }],
+          [{ xAxis: xMin, yAxis: yMin, itemStyle: { color: 'rgba(227,107,114,0.05)' }, name: '供给过剩 · 盈利承压', label: { position: 'insideBottomLeft', color: p.red } }, { xAxis: 0, yAxis: 0 }],
         ],
       },
     });
@@ -162,22 +192,24 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
           return `<strong>${d.name}</strong><br/>需求变化：${d.value[0]}<br/>供给收紧：${d.value[1]}<br/>盈利修正：${d.value[3] > 0 ? '+' : ''}${d.value[3]}%`;
         },
       },
-      grid: { top: 26, left: 48, right: 24, bottom: 40 },
+      grid: { top: 52, left: 52, right: 26, bottom: 42 },
       xAxis: {
         type: 'value',
         name: '需求收缩 ← 需求变化 → 需求爆发',
         nameLocation: 'middle',
         nameGap: 24,
-        min: -100,
-        max: 100,
+        min: xMin,
+        max: xMax,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       yAxis: {
         type: 'value',
         name: '供给收紧 ↑',
-        min: -100,
-        max: 100,
+        nameGap: 12,
+        nameTextStyle: { align: 'left' },
+        min: yMin,
+        max: yMax,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
@@ -239,8 +271,18 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
         {
           type: 'scatter',
           symbolSize: (val: number[]) => Math.max(11, Math.min(34, Math.pow(val[2], 0.34) * 2.5)),
-          label: { show: true, position: 'top', formatter: (pr: unknown) => (pr as { data: { name: string } }).data.name, fontSize: 9.5, color: p.secondary },
-          labelLayout: { hideOverlap: true },
+          label: {
+            show: true,
+            position: 'top',
+            distance: 5,
+            formatter: (pr: unknown) => (pr as { data: { name: string } }).data.name,
+            fontSize: 10,
+            color: p.text,
+            textBorderColor: p.panel,
+            textBorderWidth: 2.5,
+          },
+          labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
+          labelLine: { show: true, length: 5, lineStyle: { color: p.muted, width: 0.8, opacity: 0.5 } },
           data,
         },
       ],
@@ -314,7 +356,7 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
         </div>
         <EChartBox
           option={sdOption}
-          height={335}
+          height={385}
           testId="pulse-sd-quadrant"
           onChartClick={(params) => {
             const d = (params as { data?: { symbolId?: string; isStock?: boolean } }).data;
@@ -377,6 +419,7 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
               const pos = nodePos[node.id];
               const active = highlightedIds.has(node.id);
               const nodeBg = getPulseColor(node.revision * 5.5, conv, isDark);
+              const nodeTextCol = getContrastTextColors(nodeBg, isDark).primary;
               return (
                 <g
                   key={node.id}
@@ -397,7 +440,7 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
                     x={68}
                     y={17}
                     textAnchor="middle"
-                    fill={isDark ? '#F1F5F9' : '#0F172A'}
+                    fill={nodeTextCol}
                     fontSize={11}
                     fontWeight={600}
                   >
@@ -458,7 +501,7 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
           </div>
           <EChartBox
             option={moatOption}
-            height={265}
+            height={305}
             onChartClick={(pr) => {
               const d = (pr as { data?: { stockSymbol?: string } }).data;
               if (d?.stockSymbol) openPulseDrawer(d.stockSymbol);
@@ -488,17 +531,20 @@ export function PulseFundamentalView({ snapshot, prevSnapshot }: PulseFundamenta
                   <span className="truncate text-[var(--text-secondary)] px-1" title={row.sector}>
                     {row.sector}
                   </span>
-                  {[row.r7, row.r30, row.r90].map((v, idx) => (
-                    <div
-                      key={idx}
-                      title={`${row.sector}: ${v > 0 ? '+' : ''}${v}%`}
-                      className="h-6 rounded-[2px] flex items-center justify-center font-mono-num text-[10px] text-white/0 hover:text-white transition-colors"
-                      style={{ backgroundColor: getPulseColor(v * 7, conv, isDark) }}
-                    >
-                      {v > 0 ? '+' : ''}
-                      {v}%
-                    </div>
-                  ))}
+                  {[row.r7, row.r30, row.r90].map((v, idx) => {
+                    const cellBg = getPulseColor(v * 7, conv, isDark);
+                    return (
+                      <div
+                        key={idx}
+                        title={`${row.sector}: ${v > 0 ? '+' : ''}${v}%`}
+                        className="h-6 rounded-[2px] flex items-center justify-center font-mono-num text-[10px] font-medium transition-transform hover:scale-[1.03]"
+                        style={{ backgroundColor: cellBg, color: getContrastTextColors(cellBg, isDark).primary }}
+                      >
+                        {v > 0 ? '+' : ''}
+                        {v}%
+                      </div>
+                    );
+                  })}
                   {[row.y1, row.y2].map((v, idx) => (
                     <div
                       key={`g-${idx}`}

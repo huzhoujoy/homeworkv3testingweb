@@ -295,7 +295,15 @@ export function getEventCategoryTab(ev: TodayEvent): Exclude<TodayCategoryTab, '
 
 export function filterEventsByCategoryTab(events: TodayEvent[], tab: TodayCategoryTab): TodayEvent[] {
   if (tab === 'all' || tab === 'archived') return events;
-  return events.filter((ev) => getEventCategoryTab(ev) === tab);
+  // 「资讯」= 全部新闻资讯（不含放量异动，放量在总览单独展示）
+  if (tab === 'opportunity') return events.filter((ev) => ev.sourceType !== 'volume');
+  return events.filter((ev) => {
+    const c = getEventCategoryTab(ev);
+    if (tab === 'fundamental') return c === 'business';
+    if (tab === 'sentiment') return c === 'trade';
+    if (tab === 'flow') return c === 'chips';
+    return c === tab;
+  });
 }
 
 export function countTodayByCategoryTab(
@@ -305,6 +313,10 @@ export function countTodayByCategoryTab(
   const readSet = new Set(readIds);
   const res: Record<TodayCategoryTab, { total: number; unread: number }> = {
     all: { total: 0, unread: 0 },
+    fundamental: { total: 0, unread: 0 },
+    sentiment: { total: 0, unread: 0 },
+    flow: { total: 0, unread: 0 },
+    opportunity: { total: 0, unread: 0 },
     trade: { total: 0, unread: 0 },
     business: { total: 0, unread: 0 },
     expectation: { total: 0, unread: 0 },
@@ -317,9 +329,19 @@ export function countTodayByCategoryTab(
     const cat = getEventCategoryTab(ev);
     res.all.total += 1;
     res[cat].total += 1;
+    const dimKey =
+      cat === 'business'
+        ? 'fundamental'
+        : cat === 'trade'
+          ? 'sentiment'
+          : cat === 'chips'
+            ? 'flow'
+            : 'opportunity';
+    res[dimKey].total += 1;
     if (isUnread) {
       res.all.unread += 1;
       res[cat].unread += 1;
+      res[dimKey].unread += 1;
     }
   }
   return res;

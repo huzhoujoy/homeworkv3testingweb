@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Search, Star } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Search } from 'lucide-react';
 import { dataService } from '../services/dataService';
 import { DEFAULT_IRR_VISIBLE_COLUMNS, useAppStore } from '../store/useAppStore';
 import { ColumnSettings, type ColumnOption } from '../components/common/ColumnSettings';
@@ -27,7 +27,6 @@ type IRRTab =
 
 const IRR_TABS: TabOption<IRRTab>[] = [
   { key: 'all', label: '全市场' },
-  { key: 'watchlist', label: '自选股' },
   { key: 'holding', label: '我的持仓' },
   { key: 'highest', label: 'IRR最高' },
   { key: 'fastest_up', label: 'IRR提升最快' },
@@ -76,9 +75,10 @@ export function ExpectedIRRPage() {
   const market = useAppStore((s) => s.market);
   const irrTab = useAppStore((s) => s.irrTab);
   const setIrrTab = useAppStore((s) => s.setIrrTab);
-  const watchlist = useAppStore((s) => s.watchlist);
-  const toggleWatchlist = useAppStore((s) => s.toggleWatchlist);
   const irrVisibleColumns = useAppStore((s) => s.irrVisibleColumns);
+  useEffect(() => {
+    if (irrTab === 'watchlist') setIrrTab('all');
+  }, [irrTab, setIrrTab]);
   const setIrrVisibleColumns = useAppStore((s) => s.setIrrVisibleColumns);
   const openQuickDrawer = useAppStore((s) => s.openQuickDrawer);
   const openStockDetail = useAppStore((s) => s.openStockDetail);
@@ -104,20 +104,8 @@ export function ExpectedIRRPage() {
         sortable: true,
         sortValue: (s) => s.name,
         render: (s) => {
-          const watched = watchlist.includes(s.symbol);
           return (
             <div className="flex items-center gap-2 min-w-[152px]">
-              <button
-                type="button"
-                aria-label={watched ? `取消自选 ${s.name}` : `加自选 ${s.name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleWatchlist(s.symbol);
-                }}
-                className={`p-0.5 cursor-pointer ${watched ? 'text-[var(--sig-warn)]' : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'}`}
-              >
-                <Star className="w-3 h-3" fill={watched ? 'currentColor' : 'none'} />
-              </button>
               <div className="flex flex-col leading-tight min-w-0">
                 <button
                   type="button"
@@ -427,7 +415,7 @@ export function ExpectedIRRPage() {
         },
       },
     ],
-    [watchlist, toggleWatchlist, openStockDetail, openAttribution, conv, maxIRR],
+    [openStockDetail, openAttribution, conv, maxIRR],
   );
 
   const visibleCols = useMemo(
@@ -438,9 +426,6 @@ export function ExpectedIRRPage() {
   const rows = useMemo(() => {
     let list = [...allStocks];
     switch (irrTab) {
-      case 'watchlist':
-        list = list.filter((s) => watchlist.includes(s.symbol));
-        break;
       case 'holding':
         list = list.filter((s) => s.currentWeightPct > 0);
         break;
@@ -493,7 +478,7 @@ export function ExpectedIRRPage() {
       });
     }
     return list;
-  }, [allStocks, irrTab, watchlist, sectorFilter, minIRR, query, sortCol, sortDesc, columnDefs]);
+  }, [allStocks, irrTab, sectorFilter, minIRR, query, sortCol, sortDesc, columnDefs]);
 
   const handleSort = (colId: string) => {
     if (sortCol === colId) {
@@ -518,7 +503,7 @@ export function ExpectedIRRPage() {
 
       <section className="terminal-panel overflow-hidden">
         <div className="px-3 pt-1 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)]">
-          <TabBar tabs={IRR_TABS} active={irrTab} onChange={setIrrTab} ariaLabel="IRR筛选标签" compact />
+          <TabBar tabs={IRR_TABS} active={irrTab === 'watchlist' ? 'all' : irrTab} onChange={setIrrTab} ariaLabel="IRR筛选标签" compact />
           <div className="flex flex-wrap items-center gap-2 py-1.5">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2 top-1/2 -translate-y-1/2" />

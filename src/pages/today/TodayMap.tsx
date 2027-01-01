@@ -37,7 +37,6 @@ interface StockNode {
 export function TodayMap({ events, onSelectSymbol }: TodayMapProps) {
   const theme = useAppStore((s) => s.theme);
   const conv = useAppStore((s) => s.colorConvention);
-  const watchlist = useAppStore((s) => s.watchlist);
   const readIds = useAppStore((s) => s.readEventIds);
   const isDark = theme === 'dark';
 
@@ -145,7 +144,6 @@ export function TodayMap({ events, onSelectSymbol }: TodayMapProps) {
           rects.map((r) => {
             const n = r.item;
             const isHolding = n.stock.currentWeightPct > 0;
-            const isWatched = watchlist.includes(n.stock.symbol);
             const hasPending = n.events.some((e) => e.direction === 'pending');
             const bg = getPulseColor(
               n.score,
@@ -189,9 +187,6 @@ export function TodayMap({ events, onSelectSymbol }: TodayMapProps) {
                 {/* Independent signal count badge */}
                 <span className="absolute top-1 right-1 flex items-center gap-1">
                   {isHolding && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" title="持仓" />}
-                  {!isHolding && isWatched && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--sig-warn)]" title="自选" />
-                  )}
                   <span className="px-1 rounded-sm bg-black/40 text-white text-[9px] font-mono-num leading-tight">
                     {n.signalCount}
                   </span>
@@ -242,10 +237,6 @@ export function TodayMap({ events, onSelectSymbol }: TodayMapProps) {
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
             持仓
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[var(--sig-warn)]" />
-            自选
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-sm bg-[#D7A54A]/70" />

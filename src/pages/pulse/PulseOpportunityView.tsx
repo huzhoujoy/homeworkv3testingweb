@@ -121,18 +121,44 @@ export function PulseOpportunityView({
       });
     }
 
+    // Fit axes to actual data (with comfortable headroom, keeping zero in view)
+    // so bubbles don't bunch into the top-right corner of a -100..100 box.
+    const xs = items.flatMap((it) => [it.currX, ...(comparePrev ? [it.prevX] : [])]);
+    const ys = items.flatMap((it) => [it.currY, ...(comparePrev ? [it.prevY] : [])]);
+    const rawMinX = Math.min(0, ...xs);
+    const rawMaxX = Math.max(0, ...xs);
+    const rawMinY = Math.min(0, ...ys);
+    const rawMaxY = Math.max(0, ...ys);
+    const spanX = Math.max(20, rawMaxX - rawMinX);
+    const spanY = Math.max(20, rawMaxY - rawMinY);
+    const xMin = isDefaultAxes ? Math.floor((rawMinX - spanX * 0.18) / 10) * 10 : undefined;
+    const xMax = isDefaultAxes ? Math.ceil((rawMaxX + spanX * 0.18) / 10) * 10 : undefined;
+    const yMin = isDefaultAxes ? Math.floor((rawMinY - spanY * 0.2) / 10) * 10 : undefined;
+    const yMax = isDefaultAxes ? Math.ceil((rawMaxY + spanY * 0.24) / 10) * 10 : undefined;
+    const mx0 = xMin ?? -100;
+    const mx1 = xMax ?? 100;
+    const my0 = yMin ?? -100;
+    const my1 = yMax ?? 100;
+
+    const quadBadgeBg = isDark ? 'rgba(19,23,29,0.82)' : 'rgba(255,255,255,0.9)';
+
     series.push({
       type: 'scatter',
       z: 3,
-      symbolSize: (val: number[]) => Math.max(14, Math.min(48, Math.pow(val[2], 0.36) * 3.1)),
+      symbolSize: (val: number[]) => Math.max(13, Math.min(42, Math.pow(val[2], 0.36) * 2.8)),
       label: {
         show: true,
         position: 'top',
+        distance: 6,
         formatter: (pr: unknown) => (pr as { data: { displayLabel: string } }).data.displayLabel,
-        color: p.secondary,
+        color: p.text,
         fontSize: 10,
+        fontWeight: 500,
+        textBorderColor: p.panel,
+        textBorderWidth: 2.5,
       },
-      labelLayout: { hideOverlap: true },
+      labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
+      labelLine: { show: true, length: 6, lineStyle: { color: p.muted, width: 0.8, opacity: 0.5 } },
       data: items.map((it) => ({
         name: `${it.s.name} (${it.s.symbol})`,
         displayLabel: it.s.market === 'CN' ? it.s.name : it.s.symbol,
@@ -140,42 +166,49 @@ export function PulseOpportunityView({
         value: [it.currX, it.currY, it.cap, it.irr, it.dIrr],
         itemStyle: {
           color: colorBy === 'irr' ? getIRRHeatmapColor(it.irr, isDark) : getPulseColor(it.dIrr * 12, conv, isDark),
-          borderColor: it.fresh ? '#E6EDF3' : it.s.currentWeightPct > 0 ? p.warn : p.border,
-          borderWidth: it.fresh ? 2.4 : it.s.currentWeightPct > 0 ? 1.8 : 1,
+          borderColor: it.fresh ? p.accent : it.s.currentWeightPct > 0 ? p.warn : p.panel,
+          borderWidth: it.fresh ? 2.2 : it.s.currentWeightPct > 0 ? 1.8 : 1,
           opacity: 0.92,
         },
       })),
       markArea: isDefaultAxes
         ? {
             silent: true,
-            label: { fontSize: 11, fontWeight: 'bold', distance: 8 },
+            label: {
+              fontSize: 10.5,
+              fontWeight: 600,
+              distance: 8,
+              padding: [3, 6],
+              borderRadius: 3,
+              backgroundColor: quadBadgeBg,
+            },
             data: [
               [
                 {
-                  xAxis: -100,
+                  xAxis: mx0,
                   yAxis: 0,
                   itemStyle: { color: isDark ? 'rgba(50,184,144,0.08)' : 'rgba(15,147,108,0.06)' },
-                  name: '潜在价值发现区（经营改善 · 市场冷却）',
+                  name: '潜在价值发现（改善 · 冷却）',
                   label: { color: p.green, position: 'insideTopLeft' },
                 },
-                { xAxis: 0, yAxis: 100 },
+                { xAxis: 0, yAxis: my1 },
               ],
               [
                 {
                   xAxis: 0,
                   yAxis: 0,
                   itemStyle: { color: isDark ? 'rgba(87,157,255,0.06)' : 'rgba(29,99,220,0.05)' },
-                  name: '正向共振区（经营改善 · 市场升温）',
+                  name: '正向共振（改善 · 升温）',
                   label: { color: p.accent, position: 'insideTopRight' },
                 },
-                { xAxis: 100, yAxis: 100 },
+                { xAxis: mx1, yAxis: my1 },
               ],
               [
                 {
-                  xAxis: -100,
-                  yAxis: -100,
+                  xAxis: mx0,
+                  yAxis: my0,
                   itemStyle: { color: isDark ? 'rgba(101,114,131,0.06)' : 'rgba(100,116,139,0.05)' },
-                  name: '风险释放区（经营恶化 · 资金撤离）',
+                  name: '风险释放（恶化 · 撤离）',
                   label: { color: p.muted, position: 'insideBottomLeft' },
                 },
                 { xAxis: 0, yAxis: 0 },
@@ -183,12 +216,12 @@ export function PulseOpportunityView({
               [
                 {
                   xAxis: 0,
-                  yAxis: -100,
+                  yAxis: my0,
                   itemStyle: { color: isDark ? 'rgba(227,107,114,0.07)' : 'rgba(209,67,75,0.05)' },
-                  name: '潜在风险区（经营恶化 · 市场追捧）',
+                  name: '潜在风险（恶化 · 追捧）',
                   label: { color: p.red, position: 'insideBottomRight' },
                 },
-                { xAxis: 100, yAxis: 0 },
+                { xAxis: mx1, yAxis: 0 },
               ],
             ],
           }
@@ -206,7 +239,7 @@ export function PulseOpportunityView({
           return `<strong>${d.name}</strong><br/>Expected IRR：${d.value[3]}%（Δ ${d.value[4] > 0 ? '+' : ''}${d.value[4]}pp）<br/>横轴：${d.value[0]} · 纵轴：${d.value[1]}`;
         },
       },
-      grid: { top: 34, left: 52, right: 24, bottom: 42 },
+      grid: { top: 50, left: 54, right: 28, bottom: 44 },
       xAxis: {
         type: 'value',
         name:
@@ -217,17 +250,18 @@ export function PulseOpportunityView({
               : 'Forward PE 变化 (%)',
         nameLocation: 'middle',
         nameGap: 25,
-        min: isDefaultAxes ? -100 : undefined,
-        max: isDefaultAxes ? 100 : undefined,
+        min: xMin,
+        max: xMax,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       yAxis: {
         type: 'value',
         name: yAxisMode === 'fundScore' ? '经营改善 ↑' : yAxisMode === 'roicDelta' ? 'ROIC变化(pp)' : '利润增速(%)',
-        nameGap: 14,
-        min: isDefaultAxes ? -100 : undefined,
-        max: isDefaultAxes ? 100 : undefined,
+        nameGap: 12,
+        nameTextStyle: { align: 'left' },
+        min: yMin,
+        max: yMax,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
@@ -262,26 +296,38 @@ export function PulseOpportunityView({
           return `<strong>${d.name}</strong><br/>估值偏离期望现值：${d.value[0] > 0 ? '+' : ''}${d.value[0]}%<br/>3Y利润CAGR：${d.value[1]}%<br/>Expected IRR：${d.value[3]}%`;
         },
       },
-      grid: { top: 22, left: 46, right: 18, bottom: 38 },
+      grid: { top: 28, left: 48, right: 22, bottom: 40 },
       xAxis: {
         type: 'value',
         name: '折价 ← 当前市值 vs 期望现值偏离 (%) → 溢价',
         nameLocation: 'middle',
-        nameGap: 22,
+        nameGap: 24,
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       yAxis: {
         type: 'value',
         name: '3Y CAGR(%)',
+        nameTextStyle: { align: 'left' },
         axisLine: { lineStyle: { color: p.muted } },
         splitLine: { lineStyle: { color: p.splitLine, type: 'dashed' } },
       },
       series: [
         {
           type: 'scatter',
-          symbolSize: (val: number[]) => Math.max(10, Math.min(34, Math.pow(val[2], 0.34) * 2.5)),
-          label: { show: true, position: 'top', formatter: (pr: unknown) => (pr as { data: { name: string } }).data.name, fontSize: 9.5, color: p.secondary },
+          symbolSize: (val: number[]) => Math.max(10, Math.min(32, Math.pow(val[2], 0.34) * 2.4)),
+          label: {
+            show: true,
+            position: 'top',
+            distance: 5,
+            formatter: (pr: unknown) => (pr as { data: { name: string } }).data.name,
+            fontSize: 9.5,
+            color: p.text,
+            textBorderColor: p.panel,
+            textBorderWidth: 2.5,
+          },
+          labelLayout: { hideOverlap: true, moveOverlap: 'shiftY' },
+          labelLine: { show: true, length: 5, lineStyle: { color: p.muted, width: 0.8, opacity: 0.5 } },
           data,
         },
       ],

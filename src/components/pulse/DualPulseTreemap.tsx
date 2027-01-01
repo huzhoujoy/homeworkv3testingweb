@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import type { PulseAreaWeight, PulseHierarchy, StockRecord } from '../../types/investment';
 import {
+  getContrastTextColors,
   getFreshnessTier,
-  getPulseColor,
+  getTreemapHeatColor,
   getWeightValue,
   squarifyTreemap,
   type LayoutRect,
@@ -43,6 +44,11 @@ function shortTicker(sym: string): string {
   return sym.replace(/\.(SH|SZ|HK)$/i, '');
 }
 
+function displayTileName(stock: StockRecord): string {
+  // Avoid mid-word ellipsis like "Meta Platf…" / "Arm Holdi…"
+  return stock.name.length <= 9 ? stock.name : shortTicker(stock.symbol);
+}
+
 /**
  * Borderless Finviz-style continuous treemap with synchronized (x,y,w,h) layout across Dual Pulse views.
  * Strict adaptive density: XL = name + 1 delta, L = name, M = ticker, S/XS = pure color block.
@@ -62,7 +68,6 @@ export function DualPulseTreemap({
   const theme = useAppStore((s) => s.theme);
   const conv = useAppStore((s) => s.colorConvention);
   const hoveredSymbol = useAppStore((s) => s.pulseHoveredSymbol);
-  const watchlist = useAppStore((s) => s.watchlist);
   const isDark = theme === 'dark';
 
   const groups: GroupBox[] = useMemo(() => {
@@ -132,7 +137,7 @@ export function DualPulseTreemap({
 
         {groups.map((grp) => (
           <div key={grp.key || 'all'}>
-            {grp.key && grp.h > 13 && (
+            {grp.key && grp.h > 13 && grp.w >= 7 && (
               <button
                 type="button"
                 onClick={() => onSelectSector?.(grp.key)}
@@ -153,11 +158,11 @@ export function DualPulseTreemap({
               const { stock, score, metricText, isAnomaly, dimmed } = rect.item;
               const isHovered = hoveredSymbol === stock.symbol;
               const isHolding = stock.currentWeightPct > 0;
-              const isWatched = watchlist.includes(stock.symbol);
               const tier = getFreshnessTier(stock);
               const isFresh24 = tier === 'fresh_24h';
               const isStale = tier === 'stale';
-              const bg = getPulseColor(score, conv, isDark, isAnomaly ?? anomalyMode);
+              const bg = getTreemapHeatColor(score, undefined, conv, isDark, isAnomaly ?? anomalyMode);
+              const textCol = getContrastTextColors(bg, isDark);
 
               const area = rect.w * rect.h;
               const nodeTier =
@@ -165,9 +170,18 @@ export function DualPulseTreemap({
                   ? 'xl'
                   : area >= 60 && rect.w >= 8 && rect.h >= 9
                     ? 'lg'
-                    : area >= 24 && rect.w >= 5.2 && rect.h >= 5.8
+                    : area >= 26 && rect.w >= 6.2 && rect.h >= 6.2
                       ? 'md'
                       : 'sm';
+              const mainLabel = displayTileName(stock);
+              const mdLabel =
+                stock.market === 'CN'
+                  ? stock.name.slice(0, 3)
+                  : shortTicker(stock.symbol);
+              const showMdLabel =
+                nodeTier === 'md' &&
+                !dimmed &&
+                rect.w >= (stock.market === 'CN' ? 6.5 : 7.5);
 
               return (
                 <button
@@ -181,7 +195,7 @@ export function DualPulseTreemap({
                     top: `${rect.y}%`,
                     width: `${rect.w}%`,
                     height: `${rect.h}%`,
-                    opacity: dimmed ? 0.25 : tier === 'old' ? 0.72 : 1,
+                    opacity: dimmed ? 0.42 : tier === 'old' ? 0.72 : 1,
                   }}
                   aria-label={`${stock.name} ${stock.symbol}`}
                   className="absolute p-[0.75px] transition-opacity duration-150 focus:outline-none cursor-pointer"
@@ -194,36 +208,33 @@ export function DualPulseTreemap({
                         : undefined,
                     }}
                     className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden transition-all duration-100 ${
-                      isHovered ? 'brightness-120 ring-1 ring-inset ring-white/90' : ''
+                      isHovered ? 'brightness-110 ring-1 ring-inset ring-white/90' : ''
                     }`}
                   >
                     {/* Tiny freshness dot instead of NEW badge */}
                     {isFresh24 && nodeTier !== 'sm' && (
-                      <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-white/90" />
+                      <span
+                        className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full"
+                        style={{ backgroundColor: textCol.primary, opacity: 0.85 }}
+                      />
                     )}
 
-                    {/* Quiet bottom accent bar for holding / watchlist */}
-                    {(isHolding || isWatched) && (
-                      <span
-                        className={`absolute left-0 right-0 bottom-0 h-[1.5px] ${
-                          isHolding ? 'bg-[var(--accent)]/90' : 'bg-[var(--sig-warn)]/80'
-                        }`}
-                      />
+                    {/* Quiet bottom accent bar for holding */}
+                    {isHolding && (
+                      <span className="absolute left-0 right-0 bottom-0 h-[1.5px] bg-[var(--accent)]/90" />
                     )}
 
                     {nodeTier === 'xl' && (
                       <>
                         <span
-                          className={`text-[12.5px] font-medium leading-tight truncate max-w-[90%] ${
-                            isDark ? 'text-white/95' : 'text-[#0F172A]'
-                          }`}
+                          className="text-[12.5px] font-medium leading-tight truncate max-w-[90%]"
+                          style={{ color: textCol.primary }}
                         >
-                          {stock.name}
+                          {mainLabel}
                         </span>
                         <span
-                          className={`font-mono-num text-[10.5px] mt-0.5 leading-none ${
-                            isDark ? 'text-white/80' : 'text-[#0F172A]/80'
-                          }`}
+                          className="font-mono-num text-[10.5px] mt-0.5 leading-none"
+                          style={{ color: textCol.secondary }}
                         >
                           {metricText}
                         </span>
@@ -232,21 +243,19 @@ export function DualPulseTreemap({
 
                     {nodeTier === 'lg' && (
                       <span
-                        className={`text-[11px] font-medium leading-tight truncate max-w-[90%] ${
-                          isDark ? 'text-white/92' : 'text-[#0F172A]'
-                        }`}
+                        className="text-[11px] font-medium leading-tight truncate max-w-[90%]"
+                        style={{ color: textCol.primary }}
                       >
-                        {stock.name}
+                        {mainLabel}
                       </span>
                     )}
 
-                    {nodeTier === 'md' && (
+                    {showMdLabel && (
                       <span
-                        className={`font-mono-num text-[9.5px] leading-tight truncate max-w-[90%] ${
-                          isDark ? 'text-white/85' : 'text-[#0F172A]/85'
-                        }`}
+                        className={`text-[9.5px] leading-tight truncate max-w-[92%] ${stock.market === 'US' ? 'font-mono-num' : ''}`}
+                        style={{ color: textCol.primary }}
                       >
-                        {shortTicker(stock.symbol)}
+                        {mdLabel}
                       </span>
                     )}
                   </div>
