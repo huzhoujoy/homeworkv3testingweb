@@ -98,6 +98,10 @@ export function TopToolbar() {
   const navigate = useAppStore((s) => s.navigate);
   const openStockDetail = useAppStore((s) => s.openStockDetail);
   const market = useAppStore((s) => s.market);
+  const activeRoute = useAppStore((s) => s.activeRoute);
+  const todayCategoryTab = useAppStore((s) => s.todayCategoryTab);
+  // 图形/表格 仅属于「今日 · 总览」：资讯 / 归档 不区分图形与表格，不展示切换
+  const showViewModeSwitcher = activeRoute !== 'today' || todayCategoryTab === 'all';
 
   const alerts = dataService.getPortfolioAlerts(market);
   const highAlertCount = alerts.filter((a) => a.severity === 'high').length;
@@ -106,7 +110,7 @@ export function TopToolbar() {
     <header className="h-[46px] px-4 flex items-center justify-between gap-3 bg-[var(--bg-canvas)] shrink-0 z-20">
       {/* Left group: view mode + market switch + search + date */}
       <div className="flex items-center gap-3 min-w-0">
-        <ViewModeSwitcher />
+        {showViewModeSwitcher && <ViewModeSwitcher />}
         <MarketSwitcher />
 
         <button

@@ -447,23 +447,14 @@ export function TodayPage() {
               onOpenStock={openPulseDrawer}
             />
           )}
-          {newsChannel === 'finance' &&
-            (isGraphMode ? (
-              <NewsSection
-                events={newsEvents}
-                title="财经"
-                holdingSymbols={holdingSymbols}
-                onOpenStock={openPulseDrawer}
-              />
-            ) : (
-              <TodayTerminalTable
-                events={newsEvents}
-                categoryTab="opportunity"
-                holdingMark
-                ignoreScope
-                onOpenDetail={openPulseDrawer}
-              />
-            ))}
+          {newsChannel === 'finance' && (
+            <NewsSection
+              events={newsEvents}
+              title="财经"
+              holdingSymbols={holdingSymbols}
+              onOpenStock={openPulseDrawer}
+            />
+          )}
           {newsChannel === 'macro' && <MacroNewsSection market={market} />}
           {newsChannel === 'x' && (
             <TweetsSection holdingSymbols={holdingSymbols} onOpenStock={openPulseDrawer} />
