@@ -18,7 +18,7 @@ type PortfolioTab = 'holdings' | 'changes';
 
 const TABS: TabOption<PortfolioTab>[] = [
   { key: 'holdings', label: '持仓' },
-  { key: 'changes', label: '归档事件' },
+  { key: 'changes', label: '事件' },
 ];
 
 export function PortfolioPage() {
@@ -239,7 +239,7 @@ export function PortfolioPage() {
                 },
                 {
                   key: 'changes',
-                  label: '归档事件',
+                  label: '事件',
                   active: tab === 'changes',
                   onClick: () => setTab('changes'),
                 },
@@ -431,7 +431,7 @@ export function PortfolioPage() {
           {tab === 'changes' && (
             <div className="space-y-3">
               <div>
-                <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">归档事件（持仓相关）</h2>
+                <h2 className="text-[13px] font-semibold text-[var(--text-primary)]">持仓相关</h2>
                 <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
                   「今日」只保留近 24 小时：超过 24 小时自动归档到这里；在「今日」手动归档的事件也会进来。
                 </p>
