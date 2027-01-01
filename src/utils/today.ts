@@ -276,7 +276,7 @@ export function buildTodayHoldingCards(
 
 /* ==================== 6-Tab Today Architecture Helpers ==================== */
 
-export function getEventCategoryTab(ev: TodayEvent): Exclude<TodayCategoryTab, 'all'> {
+export function getEventCategoryTab(ev: TodayEvent): Exclude<TodayCategoryTab, 'all' | 'archived'> {
   if (ev.sourceType === 'volume') return 'trade';
   if (ev.sourceType === 'estimate' || ev.sourceType === 'research') return 'expectation';
   if (ev.sourceType === '13f' || ev.sourceType === 'form4') return 'chips';
@@ -294,7 +294,7 @@ export function getEventCategoryTab(ev: TodayEvent): Exclude<TodayCategoryTab, '
 }
 
 export function filterEventsByCategoryTab(events: TodayEvent[], tab: TodayCategoryTab): TodayEvent[] {
-  if (tab === 'all') return events;
+  if (tab === 'all' || tab === 'archived') return events;
   return events.filter((ev) => getEventCategoryTab(ev) === tab);
 }
 
@@ -310,6 +310,7 @@ export function countTodayByCategoryTab(
     expectation: { total: 0, unread: 0 },
     chips: { total: 0, unread: 0 },
     opinion: { total: 0, unread: 0 },
+    archived: { total: 0, unread: 0 },
   };
   for (const ev of events) {
     const isUnread = !readSet.has(ev.id);

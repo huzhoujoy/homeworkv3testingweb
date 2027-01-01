@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Search } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, RotateCcw, Search } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
 import type { StockRecord, TodayCategoryTab, TodayEvent } from '../../types/investment';
@@ -9,6 +9,9 @@ import { SOURCE_LABELS } from './TodayTimeline';
 interface TodayTerminalTableProps {
   events: TodayEvent[];
   categoryTab: TodayCategoryTab;
+  /** 归档页签：事件均为已删除项，操作为「恢复」 */
+  archivedMode?: boolean;
+  onRestoreEvent?: (id: string) => void;
   onOpenDetail: (symbol: string) => void;
 }
 
@@ -38,8 +41,16 @@ const DEFAULT_COLS = {
   source: false,
 };
 
-export function TodayTerminalTable({ events, categoryTab, onOpenDetail }: TodayTerminalTableProps) {
+export function TodayTerminalTable({
+  events,
+  categoryTab,
+  archivedMode = false,
+  onRestoreEvent,
+  onOpenDetail,
+}: TodayTerminalTableProps) {
   const granularity = useAppStore((s) => s.todayTableGranularity);
+  const archiveEvent = useAppStore((s) => s.archiveEvent);
+  const restoreEvent = useAppStore((s) => s.restoreEvent);
   const setGranularity = useAppStore((s) => s.setTodayTableGranularity);
   const readIds = useAppStore((s) => s.readEventIds);
   const markEventRead = useAppStore((s) => s.markEventRead);
@@ -149,7 +160,7 @@ export function TodayTerminalTable({ events, categoryTab, onOpenDetail }: TodayT
       {/* Quiet Borderless Toolbar */}
       <div className="pb-2.5 flex flex-wrap items-center justify-between gap-3 text-[12px]">
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-3">
+          <div className={`flex items-center gap-3 ${archivedMode ? 'hidden' : ''}`}>
             <button
               type="button"
               aria-pressed={granularity === 'stock'}
@@ -245,7 +256,7 @@ export function TodayTerminalTable({ events, categoryTab, onOpenDetail }: TodayT
 
       {/* Borderless Terminal Table — No vertical rules, whisper-quiet row dividers */}
       <div className="overflow-x-auto max-h-[calc(100vh-205px)]">
-        {granularity === 'stock' ? (
+        {granularity === 'stock' && !archivedMode ? (
           <table className="w-full text-left border-collapse text-[12.5px]">
             <thead className="sticky top-0 z-10 bg-[var(--bg-canvas)] text-[11px] text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
               <tr>
@@ -371,11 +382,23 @@ export function TodayTerminalTable({ events, categoryTab, onOpenDetail }: TodayT
                             <div className="space-y-2">
                               {row.events.map((ev) => (
                                 <div key={ev.id} className="flex items-baseline justify-between gap-4 text-[12px]">
-                                  <div className="min-w-0 flex-1 truncate">
-                                    <span className="text-[11px] text-[var(--text-muted)] mr-2">
+                                  <div className="min-w-0 flex-1 flex items-center gap-1.5 text-left">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        archiveEvent(ev.id);
+                                      }}
+                                      title="删除（移入归档）"
+                                      aria-label={`删除 ${ev.title}`}
+                                      className="p-0.5 -ml-1 rounded text-[var(--text-muted)] opacity-55 hover:opacity-100 hover:text-[var(--sig-red)] cursor-pointer shrink-0"
+                                    >
+                                      <Archive className="w-3 h-3" />
+                                    </button>
+                                    <span className="text-[11px] text-[var(--text-muted)] mr-2 shrink-0">
                                       {SOURCE_LABELS[ev.sourceType]}
                                     </span>
-                                    <span className="text-[var(--text-primary)]">{ev.title}</span>
+                                    <span className="text-[var(--text-primary)] truncate">{ev.title}</span>
                                   </div>
                                   <div className="flex items-center gap-3 shrink-0 font-mono-num text-[11.5px]">
                                     <span className={dirTone(ev.direction)}>{ev.deltaHighlight}</span>
@@ -404,6 +427,7 @@ export function TodayTerminalTable({ events, categoryTab, onOpenDetail }: TodayT
           <table className="w-full text-left border-collapse text-[12.5px]">
             <thead className="sticky top-0 z-10 bg-[var(--bg-canvas)] text-[11px] text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
               <tr>
+                <th className="w-6 px-1.5 py-2.5 font-normal text-right" aria-label={archivedMode ? '恢复' : '归档'} />
                 <th className={thCls} onClick={() => toggleSort('symbol')}>
                   股票 {renderSortIcon('symbol')}
                 </th>
@@ -438,7 +462,7 @@ export function TodayTerminalTable({ events, categoryTab, onOpenDetail }: TodayT
               {searchedEvents.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="py-16 text-center text-[var(--text-muted)]">
-                    暂无数据
+                    {archivedMode ? '归档中暂无事件' : '暂无数据'}
                   </td>
                 </tr>
               ) : (
@@ -452,8 +476,37 @@ export function TodayTerminalTable({ events, categoryTab, onOpenDetail }: TodayT
                         markEventRead(ev.id);
                         if (ev.symbols[0]) onOpenDetail(ev.symbols[0]);
                       }}
-                      className={`hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer ${isUnread ? '' : 'opacity-65'}`}
+                      className={`group/row hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer ${isUnread ? '' : 'opacity-65'}`}
                     >
+                      <td className="py-3 px-1.5 text-right whitespace-nowrap">
+                        {archivedMode ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              (onRestoreEvent ?? restoreEvent)(ev.id);
+                            }}
+                            title="恢复到原分类"
+                            aria-label={`恢复 ${ev.title}`}
+                            className="inline-flex items-center justify-center p-1 rounded text-[var(--text-secondary)] hover:text-[var(--accent)] hover:bg-[var(--bg-hover)] cursor-pointer transition-colors"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              archiveEvent(ev.id);
+                            }}
+                            title="删除（移入归档）"
+                            aria-label={`删除 ${ev.title}`}
+                            className="inline-flex items-center justify-center p-1 rounded text-[var(--text-muted)] opacity-55 group-hover/row:opacity-100 hover:text-[var(--sig-red)] hover:bg-[var(--bg-hover)] focus:opacity-100 cursor-pointer transition-opacity"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
                       <td className="py-3 px-2.5 whitespace-nowrap font-mono-num text-[11.5px] text-[var(--text-primary)]">
                         {ev.symbols.slice(0, 2).join(', ') || '宏观'}
                       </td>

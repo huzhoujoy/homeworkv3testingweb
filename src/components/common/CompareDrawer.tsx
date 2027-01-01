@@ -1,4 +1,5 @@
-import { X, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { X, Trash2, Plus, Search } from 'lucide-react';
 import { dataService } from '../../services/dataService';
 import { useAppStore } from '../../store/useAppStore';
 import {
@@ -20,7 +21,36 @@ export function CompareDrawer() {
   const openStockDetail = useAppStore((s) => s.openStockDetail);
   const conv = useAppStore((s) => s.colorConvention);
 
+  const [query, setQuery] = useState('');
+  const [focused, setFocused] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const allStocks = useMemo(() => dataService.getStocks('ALL'), []);
+
+  const suggestions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return allStocks
+      .filter((s) => s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const aExact = a.symbol.toLowerCase() === q ? 0 : 1;
+        const bExact = b.symbol.toLowerCase() === q ? 0 : 1;
+        return aExact - bExact;
+      })
+      .slice(0, 8);
+  }, [allStocks, query]);
+
+  const isFull = compareList.length >= 4;
+
   if (!open) return null;
+
+  const addSymbol = (symbol: string) => {
+    if (compareList.includes(symbol) || compareList.length >= 4) return;
+    toggleCompare(symbol);
+    setQuery('');
+    setFocused(false);
+    inputRef.current?.blur();
+  };
 
   const stocks = compareList
     .map((sym) => dataService.getStockBySymbol(sym))
@@ -87,10 +117,88 @@ export function CompareDrawer() {
           </div>
         </div>
 
+        {/* 搜索代码 / 名称加入对比 */}
+        <div className="relative px-4 py-2.5 border-b border-[var(--border-subtle)]">
+          <div
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md border bg-[var(--bg-panel)] transition-colors ${
+              focused ? 'border-[var(--accent)]' : 'border-[var(--border-subtle)]'
+            }`}
+          >
+            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setTimeout(() => setFocused(false), 120)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && suggestions.length > 0) {
+                  const first = suggestions.find((s) => !compareList.includes(s.symbol));
+                  if (first) addSymbol(first.symbol);
+                }
+                if (e.key === 'Escape') setFocused(false);
+              }}
+              disabled={isFull}
+              placeholder={isFull ? '已达 4 只上限，移除后才可继续添加' : '搜索代码或名称加入对比（如 NVDA / 英伟达）'}
+              aria-label="搜索代码或名称加入对比"
+              className="flex-1 bg-transparent outline-none text-[12.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed"
+            />
+          </div>
+
+          {focused && query.trim() && (
+            <div
+              role="listbox"
+              aria-label="匹配标的"
+              className="absolute left-4 right-4 mt-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-elevated)] z-10 overflow-hidden"
+              style={{ boxShadow: 'var(--shadow-popover)' }}
+            >
+              {suggestions.length === 0 ? (
+                <div className="px-3 py-2 text-[12px] text-[var(--text-muted)]">未找到匹配的标的</div>
+              ) : (
+                suggestions.map((s) => {
+                  const added = compareList.includes(s.symbol);
+                  return (
+                    <button
+                      key={s.symbol}
+                      type="button"
+                      role="option"
+                      aria-selected={added}
+                      disabled={added || isFull}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => addSymbol(s.symbol)}
+                      className={`w-full flex items-center justify-between gap-3 px-3 py-1.5 text-left text-[12px] transition-colors ${
+                        added || isFull
+                          ? 'text-[var(--text-muted)] cursor-not-allowed'
+                          : 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono-num text-[var(--accent)] w-[84px] shrink-0 truncate">{s.symbol}</span>
+                        <span className="truncate">{s.name}</span>
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0 text-[11px] text-[var(--text-muted)]">
+                        <span>{s.market === 'US' ? '美股' : 'A股'}</span>
+                        {added ? (
+                          <span>已加入</span>
+                        ) : (
+                          <span className="inline-flex items-center gap-0.5 text-[var(--accent)]">
+                            <Plus className="w-3 h-3" />
+                            加入
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="flex-1 overflow-auto p-4">
           {stocks.length === 0 ? (
             <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
-              暂无对比标的，可在任意表格点击股票打开抽屉后「加入对比」。
+              暂无对比标的，在上方搜索代码或名称加入对比（最多 4 只）。
             </div>
           ) : (
             <table className="w-full text-[12.5px] border-collapse">
@@ -125,6 +233,22 @@ export function CompareDrawer() {
                       </div>
                     </th>
                   ))}
+                  {stocks.length < 4 && (
+                    <th className="py-2 px-2 text-right align-top w-[64px]">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFocused(true);
+                          inputRef.current?.focus();
+                        }}
+                        aria-label="添加对比标的"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-dashed border-[var(--border-subtle)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--accent)] hover:border-[var(--accent)] cursor-pointer whitespace-nowrap"
+                      >
+                        <Plus className="w-3 h-3" />
+                        添加
+                      </button>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">

@@ -92,6 +92,8 @@ interface AppState {
   todayLastRefreshLabel: string;
   lastVisitIso: string;
   readEventIds: string[];
+  /** 已归档（删除）的今日事件 id，只在「归档」页签展示 */
+  archivedEventIds: string[];
 
   // Sub-tabs remembered per module
   overviewTab: OpportunityCategory;
@@ -176,6 +178,9 @@ interface AppState {
   setTodayLastRefreshLabel: (label: string) => void;
   markEventRead: (id: string) => void;
   markEventsRead: (ids: string[]) => void;
+  archiveEvent: (id: string) => void;
+  restoreEvent: (id: string) => void;
+  clearArchivedEvents: () => void;
   updateLastVisitIso: (iso: string) => void;
 }
 
@@ -255,6 +260,7 @@ export const useAppStore = create<AppState>()(
       todayLastRefreshLabel: '09:00:00',
       lastVisitIso: TODAY_DEFAULT_LAST_VISIT_ISO,
       readEventIds: [],
+      archivedEventIds: [],
 
       overviewTab: 'today_new',
       marketRegimeTab: 'cycle',
@@ -392,6 +398,17 @@ export const useAppStore = create<AppState>()(
           const merged = new Set([...state.readEventIds, ...ids]);
           return { readEventIds: Array.from(merged) };
         }),
+      archiveEvent: (id) =>
+        set((state) =>
+          state.archivedEventIds.includes(id)
+            ? state
+            : { archivedEventIds: [...state.archivedEventIds, id] },
+        ),
+      restoreEvent: (id) =>
+        set((state) => ({
+          archivedEventIds: state.archivedEventIds.filter((x) => x !== id),
+        })),
+      clearArchivedEvents: () => set({ archivedEventIds: [] }),
       updateLastVisitIso: (lastVisitIso) => set({ lastVisitIso }),
     }),
     {
@@ -409,6 +426,7 @@ export const useAppStore = create<AppState>()(
         irrVisibleColumns: state.irrVisibleColumns,
         lastVisitIso: state.lastVisitIso,
         readEventIds: state.readEventIds,
+        archivedEventIds: state.archivedEventIds,
         todayTableGranularity: state.todayTableGranularity,
       }),
       merge: (persistedState, currentState) => {

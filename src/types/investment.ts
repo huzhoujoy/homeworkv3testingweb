@@ -52,7 +52,8 @@ export type TodayCategoryTab =
   | 'business'
   | 'expectation'
   | 'chips'
-  | 'opinion';
+  | 'opinion'
+  | 'archived';
 
 export type TodayLogicBucket = 'growth' | 'return' | 'expectation' | 'chips_sentiment';
 

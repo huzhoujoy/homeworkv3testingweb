@@ -21,6 +21,7 @@ const CATEGORY_TABS: { id: TodayCategoryTab; label: string }[] = [
   { id: 'expectation', label: '预期变化' },
   { id: 'chips', label: '筹码变化' },
   { id: 'opinion', label: '投资观点' },
+  { id: 'archived', label: '归档' },
 ];
 
 export function TodayPage() {
@@ -41,6 +42,9 @@ export function TodayPage() {
   const todayEmpty13FDemo = useAppStore((s) => s.todayEmpty13FDemo);
   const lastVisitIso = useAppStore((s) => s.lastVisitIso);
   const readEventIds = useAppStore((s) => s.readEventIds);
+  const archivedEventIds = useAppStore((s) => s.archivedEventIds);
+  const restoreEvent = useAppStore((s) => s.restoreEvent);
+  const clearArchivedEvents = useAppStore((s) => s.clearArchivedEvents);
   const markEventsRead = useAppStore((s) => s.markEventsRead);
   const watchlist = useAppStore((s) => s.watchlist);
   const openPulseDrawer = useAppStore((s) => s.openPulseDrawer);
@@ -87,18 +91,47 @@ export function TodayPage() {
     return baseWindowEvents.filter((e) => e.markets.includes(market));
   }, [baseWindowEvents, market]);
 
+  const archivedSet = useMemo(() => new Set(archivedEventIds), [archivedEventIds]);
+
+  // 正常页签：排除已归档事件
+  const activeEvents = useMemo(
+    () => marketScopedEvents.filter((e) => !archivedSet.has(e.id)),
+    [marketScopedEvents, archivedSet],
+  );
+
+  // 归档页签：忽略未读/重要筛选，按当前范围与市场取 24h 事件中的已归档项
+  const archivedEvents = useMemo(() => {
+    if (archivedSet.size === 0) return [];
+    const scoped = filterTodayEvents(MOCK_TODAY_EVENTS, {
+      window: '24h',
+      lastVisitIso,
+      readIds: readEventIds,
+      onlyNew: false,
+      onlyUnread: false,
+      onlyMajor: false,
+      scope: effectiveScope,
+      direction: 'ALL',
+      watchlist,
+      holdingSymbols,
+      sourceFilter: 'ALL',
+      empty13F: false,
+    }).filter((e) => (market === 'ALL' ? true : e.markets.includes(market)));
+    return scoped.filter((e) => archivedSet.has(e.id));
+  }, [archivedSet, effectiveScope, lastVisitIso, readEventIds, watchlist, holdingSymbols, market]);
+
   const tabCounts = useMemo(
-    () => countTodayByCategoryTab(marketScopedEvents, readEventIds),
-    [marketScopedEvents, readEventIds],
+    () => countTodayByCategoryTab(activeEvents, readEventIds),
+    [activeEvents, readEventIds],
   );
 
   const availableSectors = useMemo(
-    () => extractAvailableSectors(marketScopedEvents, allStocks),
-    [marketScopedEvents, allStocks],
+    () => extractAvailableSectors(activeEvents, allStocks),
+    [activeEvents, allStocks],
   );
 
   const sharedFilteredEvents = useMemo(() => {
-    let list = filterEventsByCategoryTab(marketScopedEvents, categoryTab);
+    const source = categoryTab === 'archived' ? archivedEvents : activeEvents;
+    let list = filterEventsByCategoryTab(source, categoryTab);
     if (typeFilter !== 'ALL') {
       list = list.filter((e) => e.sourceType === typeFilter);
     }
@@ -110,7 +143,7 @@ export function TodayPage() {
       );
     }
     return list;
-  }, [marketScopedEvents, categoryTab, typeFilter, sectorFilter, stockMap]);
+  }, [activeEvents, archivedEvents, categoryTab, typeFilter, sectorFilter, stockMap]);
 
   const isHeatmap = viewMode === 'pulse';
 
@@ -126,6 +159,7 @@ export function TodayPage() {
             {CATEGORY_TABS.map((t) => {
               const active = categoryTab === t.id;
               const stats = tabCounts[t.id];
+              const archivedCount = t.id === 'archived' ? archivedEvents.length : 0;
               return (
                 <button
                   key={t.id}
@@ -138,6 +172,9 @@ export function TodayPage() {
                   }`}
                 >
                   <span>{t.label}</span>
+                  {t.id === 'archived' && archivedCount > 0 && (
+                    <span className="font-mono-num text-[11px] text-[var(--text-muted)]">{archivedCount}</span>
+                  )}
                   {stats.unread > 0 && (
                     <span className="w-1 h-1 rounded-full bg-[var(--accent)] opacity-80" title={`${stats.unread} 条未读`} />
                   )}
@@ -304,6 +341,19 @@ export function TodayPage() {
         </div>
       </div>
 
+      {categoryTab === 'archived' && archivedEvents.length > 0 && (
+        <div className="flex items-center justify-between text-[11.5px] text-[var(--text-muted)]">
+          <span>已删除（归档）{archivedEvents.length} 条，仅保留在此处</span>
+          <button
+            type="button"
+            onClick={clearArchivedEvents}
+            className="hover:text-[var(--text-primary)] cursor-pointer transition-colors"
+          >
+            清空归档
+          </button>
+        </div>
+      )}
+
       {/* Main Content */}
       {isHeatmap ? (
         <TodaySectorHeatmap
@@ -315,6 +365,8 @@ export function TodayPage() {
         <TodayTerminalTable
           events={sharedFilteredEvents}
           categoryTab={categoryTab}
+          archivedMode={categoryTab === 'archived'}
+          onRestoreEvent={restoreEvent}
           onOpenDetail={openPulseDrawer}
         />
       )}
